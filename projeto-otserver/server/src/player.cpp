@@ -1102,6 +1102,9 @@ void Player::onCreatureAppear(Creature* creature, bool isLogin)
 			guild->addMember(this);
 		}
 
+		// re-attach to the party we were in before disconnecting (idempotent, cancels the removal timer)
+		Party::onPlayerLogin(this);
+
 		int32_t offlineTime;
 		if (getLastLogout() != 0) {
 			// Not counting more than 21 days to prevent overflow when multiplying with 1000 (for milliseconds).
@@ -1213,7 +1216,8 @@ void Player::onRemoveCreature(Creature* creature, bool isLogout)
 		clearPartyInvitations();
 
 		if (party) {
-			party->leaveParty(this);
+			// the party survives the logout: the slot is kept (by GUID) for the grace period
+			party->onMemberLogout(this);
 		}
 
 		g_chat->removeUserFromAllChannels(*this);
@@ -3551,10 +3555,6 @@ void Player::onAttacked()
 void Player::onIdleStatus()
 {
 	Creature::onIdleStatus();
-
-	if (party) {
-		party->clearPlayerPoints(this);
-	}
 }
 
 void Player::onPlacedCreature()
@@ -3568,35 +3568,6 @@ void Player::onPlacedCreature()
 void Player::onAttackedCreatureDrainHealth(Creature* target, int32_t points)
 {
 	Creature::onAttackedCreatureDrainHealth(target, points);
-
-	if (target) {
-		if (party && !Combat::isPlayerCombat(target)) {
-			Monster* tmpMonster = target->getMonster();
-			if (tmpMonster && tmpMonster->isHostile()) {
-				//We have fulfilled a requirement for shared experience
-				party->updatePlayerTicks(this, points);
-			}
-		}
-	}
-}
-
-void Player::onTargetCreatureGainHealth(Creature* target, int32_t points)
-{
-	if (target && party) {
-		Player* tmpPlayer = nullptr;
-
-		if (target->getPlayer()) {
-			tmpPlayer = target->getPlayer();
-		} else if (Creature* targetMaster = target->getMaster()) {
-			if (Player* targetMasterPlayer = targetMaster->getPlayer()) {
-				tmpPlayer = targetMasterPlayer;
-			}
-		}
-
-		if (isPartner(tmpPlayer)) {
-			party->updatePlayerTicks(this, points);
-		}
-	}
 }
 
 bool Player::onKilledCreature(Creature* target, bool lastHit/* = true*/)
@@ -3650,7 +3621,7 @@ void Player::onGainExperience(uint64_t gainExp, Creature* target)
 		return;
 	}
 
-	if (target && !target->getPlayer() && party && party->isSharedExperienceActive() && party->isSharedExperienceEnabled()) {
+	if (target && !target->getPlayer() && party && party->canShareExperience(this)) {
 		party->shareExperience(gainExp, target);
 		//We will get a share of the experience through the sharing mechanism
 		return;
@@ -4060,36 +4031,22 @@ PartyShields_t Player::getPartyShield(const Player* player) const
 	}
 
 	if (party) {
-		if (party->getLeader() == player) {
+		const bool targetIsLeader = party->isLeader(player);
+		if (targetIsLeader || player->party == party) {
 			if (party->isSharedExperienceActive()) {
-				if (party->isSharedExperienceEnabled()) {
-					return SHIELD_YELLOW_SHAREDEXP;
+				if (party->canShareExperience(player)) {
+					return targetIsLeader ? SHIELD_YELLOW_SHAREDEXP : SHIELD_BLUE_SHAREDEXP;
 				}
 
+				// not sharing right now (PZ, too far, level spread, alone...): still in the party
 				if (party->canUseSharedExperience(player)) {
-					return SHIELD_YELLOW_NOSHAREDEXP;
+					return targetIsLeader ? SHIELD_YELLOW_NOSHAREDEXP : SHIELD_BLUE_NOSHAREDEXP;
 				}
 
-				return SHIELD_YELLOW_NOSHAREDEXP_BLINK;
+				return targetIsLeader ? SHIELD_YELLOW_NOSHAREDEXP_BLINK : SHIELD_BLUE_NOSHAREDEXP_BLINK;
 			}
 
-			return SHIELD_YELLOW;
-		}
-
-		if (player->party == party) {
-			if (party->isSharedExperienceActive()) {
-				if (party->isSharedExperienceEnabled()) {
-					return SHIELD_BLUE_SHAREDEXP;
-				}
-
-				if (party->canUseSharedExperience(player)) {
-					return SHIELD_BLUE_NOSHAREDEXP;
-				}
-
-				return SHIELD_BLUE_NOSHAREDEXP_BLINK;
-			}
-
-			return SHIELD_BLUE;
+			return targetIsLeader ? SHIELD_YELLOW : SHIELD_BLUE;
 		}
 
 		if (isInviting(player)) {
@@ -4110,7 +4067,7 @@ PartyShields_t Player::getPartyShield(const Player* player) const
 
 bool Player::isInviting(const Player* player) const
 {
-	if (!player || !party || party->getLeader() != this) {
+	if (!player || !party || !party->isLeader(this)) {
 		return false;
 	}
 	return party->isPlayerInvited(player);
@@ -4515,13 +4472,15 @@ uint16_t Player::getHelpers() const
 		const auto& partyInvitees = party->getInvitees();
 		helperSet.insert(partyInvitees.begin(), partyInvitees.end());
 
-		helperSet.insert(party->getLeader());
+		if (Player* leader = party->getLeader()) {
+			helperSet.insert(leader);
+		}
 
 		helpers = helperSet.size();
 	} else if (guild) {
 		helpers = guild->getMembersOnline().size();
 	} else if (party) {
-		helpers = party->getMemberCount() + party->getInvitationCount() + 1;
+		helpers = party->getRosterSize() + party->getInvitationCount();
 	} else {
 		helpers = 0;
 	}

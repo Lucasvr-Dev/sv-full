@@ -1,5 +1,6 @@
 local OPCODE_LANGUAGE = 1
 local OPCODE_VOCATIONS = VocationCollection.OPCODE
+local OPCODE_PARTY = PartySystem.OPCODE
 
 function onExtendedOpcode(player, opcode, buffer)
 	if opcode == OPCODE_LANGUAGE then
@@ -10,6 +11,8 @@ function onExtendedOpcode(player, opcode, buffer)
 		end
 	elseif opcode == OPCODE_VOCATIONS then
 		VocationCollection.onOpcode(player, buffer)
+	elseif opcode == OPCODE_PARTY then
+		PartySystem.onOpcode(player, buffer)
 	else
 		-- other opcodes can be ignored, and the server will just work fine...
 	end

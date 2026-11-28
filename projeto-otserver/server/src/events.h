@@ -70,7 +70,7 @@ class Events
 		bool eventPartyOnJoin(Party* party, Player* player);
 		bool eventPartyOnLeave(Party* party, Player* player);
 		bool eventPartyOnDisband(Party* party);
-		void eventPartyOnShareExperience(Party* party, uint64_t& exp);
+		void eventPartyOnShareExperience(Party* party, uint64_t& exp, const std::vector<Player*>& eligible);
 
 		// Player
 		bool eventPlayerOnBrowseField(Player* player, const Position& position);

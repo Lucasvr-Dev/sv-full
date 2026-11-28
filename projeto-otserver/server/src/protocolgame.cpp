@@ -154,6 +154,14 @@ void ProtocolGame::release()
 	// dispatcher thread
 	if (player && player->client == shared_from_this())
 	{
+		// Connection lost (closed client, network drop...): the Player object may linger in the world for a
+		// while, but for the party the member is disconnected NOW and its 60s grace period starts.
+		// (No-op when a regular logout already detached the member.)
+		if (Party* party = player->getParty())
+		{
+			party->onMemberLogout(player);
+		}
+
 		player->client.reset();
 		player->decrementReferenceCounter();
 		player = nullptr;
@@ -321,6 +329,9 @@ void ProtocolGame::connect(uint32_t playerId, OperatingSystem_t operatingSystem)
 	player->lastLoginSaved = std::max<time_t>(time(nullptr), player->lastLoginSaved + 1);
 	player->resetIdleTime();
 	acceptPackets = true;
+
+	// reconnecting to a Player that stayed in the world: take the party slot back (idempotent)
+	Party::onPlayerLogin(player);
 }
 
 void ProtocolGame::logout(bool displayEffect, bool forced)

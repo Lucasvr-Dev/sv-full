@@ -442,6 +442,11 @@ bool Chat::removeUserFromChannel(const Player& player, uint16_t channelId)
 	return true;
 }
 
+void Chat::deletePartyChannel(Party* party)
+{
+	partyChannels.erase(party);
+}
+
 void Chat::removeUserFromAllChannels(const Player& player)
 {
 	for (auto& it : normalChannels) {
