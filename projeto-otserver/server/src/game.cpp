@@ -8,6 +8,7 @@
 #include "actions.h"
 #include "bed.h"
 #include "configmanager.h"
+#include "physicssystem.h"
 #include "creature.h"
 #include "creatureevent.h"
 #include "databasetasks.h"
@@ -1849,10 +1850,52 @@ void Game::playerEquipItem(uint32_t playerId, uint16_t spriteId)
 	}
 }
 
+void Game::playerFreeMoveHello(uint32_t playerId, uint8_t version)
+{
+	Player* player = getPlayerByID(playerId);
+	if (!player || !PhysicsSystem::isFeatureEnabled()) {
+		return;
+	}
+
+	// Sempre responde com a configuração do servidor: o cliente compara config.version e só entra
+	// no modo físico se for compatível. O servidor só ativa o modo se a versão do cliente bater.
+	FreeMoveProto::Config config;
+	config.halfExtentUnits = static_cast<uint16_t>(Physics::PhysicsBody::DEFAULT_HALF_EXTENT);
+	player->setFreeMoveHello(version == FreeMoveProto::CONTRACT_VERSION);
+	player->sendFreeMoveConfig(config);
+}
+
+void Game::playerFreeMoveInput(uint32_t playerId, uint8_t seq, int8_t dirX, int8_t dirY)
+{
+	Player* player = getPlayerByID(playerId);
+	if (!player || player->isRemoved() || !player->supportsFreeMove()) {
+		return; // sem HELLO válido (ou recurso desligado) o INPUT é ignorado
+	}
+
+	if (!g_physics.isEnabled(player->getID())) {
+		// Entrando no modo físico: cancela qualquer walking legado em andamento.
+		player->setNextWalkActionTask(nullptr);
+		player->setNextWalkTask(nullptr);
+		player->stopWalk();
+	}
+
+	if (dirX != 0 || dirY != 0) {
+		player->resetIdleTime(); // andar pelo modo físico também é atividade (senão o idle-kick expulsa)
+	}
+	g_physics.handleInput(player, seq, dirX, dirY);
+}
+
 void Game::playerMove(uint32_t playerId, Direction direction)
 {
 	Player* player = getPlayerByID(playerId);
 	if (!player) {
+		return;
+	}
+
+	// Free Movement: com o modo físico ativo o único movimento aceito é o INPUT (0xEA);
+	// passos tile a tile do cliente são recusados para não brigar com a física.
+	if (player->supportsFreeMove()) {
+		player->sendCancelWalk();
 		return;
 	}
 
@@ -2048,6 +2091,11 @@ void Game::playerAutoWalk(uint32_t playerId, const std::vector<Direction>& listD
 {
 	Player* player = getPlayerByID(playerId);
 	if (!player) {
+		return;
+	}
+
+	if (player->supportsFreeMove()) {
+		player->sendCancelWalk(); // idem: o auto-walk por pacote só volta pela física na Fase 9
 		return;
 	}
 

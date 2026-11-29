@@ -18,6 +18,8 @@
 #include "iomarket.h"
 #include "ban.h"
 #include "scheduler.h"
+#include "freemovenet.h"
+#include "physicssystem.h"
 
 #include <fmt/format.h>
 
@@ -797,6 +799,9 @@ void ProtocolGame::parsePacket(NetworkMessage &msg)
 	case 0xE8:
 		parseDebugAssert(msg);
 		break;
+	case 0xEA: // Free Movement (HELLO / INPUT)
+		parseFreeMove(msg);
+		break;
 	case 0xF0:
 		addGameTaskTimed(DISPATCHER_TASK_EXPIRATION, &Game::playerShowQuestLog, player->getID());
 		break;
@@ -836,6 +841,60 @@ void ProtocolGame::parsePacket(NetworkMessage &msg)
 	{
 		disconnect();
 	}
+}
+
+// Free Movement: cliente -> servidor (0xEA). O opcode já foi consumido por parsePacket.
+// Pacote truncado => NetworkMessage::isOverrun() e parsePacket desconecta (como qualquer
+// pacote malformado). Pacote bem formado mas inválido (direção impossível) é descartado.
+void ProtocolGame::parseFreeMove(NetworkMessage &msg)
+{
+	// Recurso desligado: ignora sem nem enfileirar tarefa (um cliente não pode forçar trabalho).
+	if (!PhysicsSystem::isFeatureEnabled())
+	{
+		return;
+	}
+
+	FreeMoveReader reader{msg};
+	switch (msg.getByte())
+	{
+	case FreeMoveProto::C_HELLO:
+	{
+		FreeMoveProto::Hello hello;
+		if (FreeMoveProto::readHello(reader, hello))
+		{
+			addGameTask(&Game::playerFreeMoveHello, player->getID(), hello.version);
+		}
+		break;
+	}
+	case FreeMoveProto::C_INPUT:
+	{
+		FreeMoveProto::Input input;
+		if (FreeMoveProto::readInput(reader, input))
+		{
+			addGameTask(&Game::playerFreeMoveInput, player->getID(), input.seq, input.dirX, input.dirY);
+		}
+		break;
+	}
+	default:
+		break;
+	}
+}
+
+// Free Movement: servidor -> cliente (0x4E).
+void ProtocolGame::sendFreeMoveConfig(const FreeMoveProto::Config &config)
+{
+	NetworkMessage msg;
+	FreeMoveWriter writer{msg};
+	FreeMoveProto::writeConfig(writer, config);
+	writeToOutputBuffer(msg);
+}
+
+void ProtocolGame::sendFreeMoveState(const FreeMoveProto::State &state)
+{
+	NetworkMessage msg;
+	FreeMoveWriter writer{msg};
+	FreeMoveProto::writeState(writer, state);
+	writeToOutputBuffer(msg);
 }
 
 void ProtocolGame::GetTileDescription(const Tile *tile, NetworkMessage &msg)

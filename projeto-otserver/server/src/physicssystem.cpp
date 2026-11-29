@@ -79,6 +79,25 @@ private:
 
 } // namespace
 
+namespace {
+
+// Sink padrão: STATE para todo jogador que vê a criatura, fez HELLO compatível e tem o recurso ligado.
+void sendStateToSpectators(Creature* creature, const FreeMoveProto::State& state)
+{
+	SpectatorVec spectators;
+	g_game.map.getSpectators(spectators, creature->getPosition(), true, true);
+	for (Creature* spectator : spectators) {
+		Player* spectatorPlayer = spectator->getPlayer();
+		if (spectatorPlayer && spectatorPlayer->supportsFreeMove() && spectatorPlayer->canSeeCreature(creature)) {
+			spectatorPlayer->sendFreeMoveState(state);
+		}
+	}
+}
+
+} // namespace
+
+PhysicsSystem::PhysicsSystem() : stateSink(sendStateToSpectators) {}
+
 bool PhysicsSystem::isFeatureEnabled()
 {
 	return g_config.getBoolean(ConfigManager::FREE_MOVEMENT);

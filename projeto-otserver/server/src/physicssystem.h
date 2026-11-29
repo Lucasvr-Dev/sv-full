@@ -4,9 +4,9 @@
 // um jogador cujo cliente fez HELLO (com config freeMovement = true). Com o recurso
 // desligado (padrão) enable()/handleInput() recusam e o servidor se comporta como o legado.
 //
-// Fase 2 (servidor): corpo físico + colisão por tile + ressincronização. A entrega dos
-// STATEs aos clientes (HELLO, 0xEA, 0x4E, Player::supportsFreeMove) é a Fase 3 e entra
-// pelo StateSink, de modo que este arquivo não depende de ProtocolGame.
+// Fase 2: corpo físico + colisão por tile + ressincronização.
+// Fase 3: entrega dos STATEs (0x4E) pelo StateSink padrão (ver physicssystem.cpp); a entrada
+// (HELLO/INPUT, 0xEA) chega por ProtocolGame::parseFreeMove -> Game::playerFreeMove*.
 
 #ifndef FS_PHYSICSSYSTEM_H
 #define FS_PHYSICSSYSTEM_H
@@ -25,6 +25,9 @@ class Player;
 class PhysicsSystem
 {
 public:
+	// O sink padrão envia cada STATE (0x4E) aos jogadores que veem a criatura e fizeram HELLO.
+	PhysicsSystem();
+
 	// Intervalo do tick de física. 50 ms = mesma granularidade do walking legado.
 	static constexpr uint32_t TICK_INTERVAL_MS = 50;
 	// Sem INPUT novo por este tempo o corpo para sozinho (cliente travado/desligado).
@@ -49,8 +52,8 @@ public:
 	// Avança todos os corpos e entrega os STATEs necessários ao sink. Chamado pelo scheduler.
 	void tick();
 
-	// Quem recebe os STATEs. A Fase 3 (rede) registra aqui o envio aos clientes; sem sink
-	// (ou com o recurso desligado) nada é enviado. Recebe a criatura dona e o estado.
+	// Quem recebe os STATEs. Por padrão é o envio de rede (Fase 3); testes podem substituir.
+	// Com o recurso desligado nada é enviado. Recebe a criatura dona e o estado.
 	using StateSink = std::function<void(Creature*, const FreeMoveProto::State&)>;
 	void setStateSink(StateSink sink) { stateSink = std::move(sink); }
 

@@ -324,6 +324,9 @@ class Game
 		                    uint16_t spriteId, uint8_t fromStackPos, const Position& toPos, uint8_t count, Item* item, Cylinder* toCylinder);
 		void playerEquipItem(uint32_t playerId, uint16_t spriteId);
 		void playerMove(uint32_t playerId, Direction direction);
+		// Free Movement (Fase 3): HELLO (handshake) e INPUT (direção contínua) vindos de 0xEA.
+		void playerFreeMoveHello(uint32_t playerId, uint8_t version);
+		void playerFreeMoveInput(uint32_t playerId, uint8_t seq, int8_t dirX, int8_t dirY);
 		void playerCreatePrivateChannel(uint32_t playerId);
 		void playerChannelInvite(uint32_t playerId, const std::string& name);
 		void playerChannelExclude(uint32_t playerId, const std::string& name);
