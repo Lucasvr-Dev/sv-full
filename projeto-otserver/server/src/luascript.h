@@ -985,6 +985,12 @@ class LuaScriptInterface
 		static int luaPlayerGetSlotItem(lua_State* L);
 
 		static int luaPlayerGetParty(lua_State* L);
+		static int luaPlayerPartyInvite(lua_State* L);
+		static int luaPlayerPartyKick(lua_State* L);
+		static int luaPlayerPartyPassLeadership(lua_State* L);
+		static int luaPlayerPartyLeave(lua_State* L);
+		static int luaPlayerPartyShareExperience(lua_State* L);
+		static int luaPlayerPartySendState(lua_State* L);
 
 		static int luaPlayerAddOutfit(lua_State* L);
 		static int luaPlayerAddOutfitAddon(lua_State* L);

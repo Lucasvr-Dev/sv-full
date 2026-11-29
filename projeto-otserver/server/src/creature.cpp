@@ -670,9 +670,13 @@ void Creature::onDeath()
 				if (Player* attackerPlayer = attacker->getPlayer()) {
 					attackerPlayer->removeAttacked(getPlayer());
 
+					// Eligible party members pool their experience into one share (given once per eligible member).
+					// Members that are not eligible right now (PZ, too far, ...) simply keep their own experience.
 					Party* party = attackerPlayer->getParty();
-					if (party && party->getLeader() && party->isSharedExperienceActive() && party->isSharedExperienceEnabled()) {
-						attacker = party->getLeader();
+					if (party) {
+						if (Player* representative = party->getSharedExperienceRepresentative(attackerPlayer)) {
+							attacker = representative;
+						}
 					}
 				}
 

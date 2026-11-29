@@ -1,0 +1,158 @@
+PartyMemberRow < UIWidget
+  height: 24
+  background-color: #00000066
+  border-width: 1
+  border-color: #3a3a3a
+  focusable: false
+
+  Label
+    id: name
+    anchors.left: parent.left
+    anchors.verticalCenter: parent.verticalCenter
+    margin-left: 6
+    width: 120
+    color: #ffffff
+    font: verdana-11px-monochrome
+
+  Label
+    id: level
+    anchors.left: name.right
+    anchors.verticalCenter: parent.verticalCenter
+    width: 34
+    text-align: center
+    color: #BFBFBF
+    font: verdana-11px-monochrome
+
+  Label
+    id: status
+    anchors.left: level.right
+    anchors.right: parent.right
+    anchors.verticalCenter: parent.verticalCenter
+    margin-left: 4
+    margin-right: 98
+    font: verdana-11px-monochrome
+
+  Button
+    id: leaderButton
+    anchors.right: parent.right
+    anchors.verticalCenter: parent.verticalCenter
+    margin-right: 46
+    width: 46
+    height: 18
+    !text: tr('Leader')
+
+  Button
+    id: kickButton
+    anchors.right: parent.right
+    anchors.verticalCenter: parent.verticalCenter
+    margin-right: 3
+    width: 40
+    height: 18
+    !text: tr('Kick')
+
+MainWindow
+  id: partyWindow
+  !text: tr('Party')
+  size: 440 360
+  @onEscape: modules.game_party.hide()
+
+  Label
+    id: summary
+    anchors.top: parent.top
+    anchors.left: parent.left
+    anchors.right: parent.right
+    height: 14
+    color: #ffd35a
+    font: verdana-11px-monochrome
+
+  Label
+    id: sharedInfo
+    anchors.top: summary.bottom
+    anchors.left: parent.left
+    anchors.right: parent.right
+    margin-top: 2
+    height: 14
+    color: #BFBFBF
+    font: verdana-11px-monochrome
+
+  Panel
+    id: memberList
+    anchors.top: sharedInfo.bottom
+    anchors.left: parent.left
+    anchors.right: parent.right
+    anchors.bottom: invitesLabel.top
+    margin-top: 6
+    margin-bottom: 4
+    layout:
+      type: verticalBox
+      spacing: 2
+
+  Label
+    id: invitesLabel
+    anchors.left: parent.left
+    anchors.right: parent.right
+    anchors.bottom: invitePanel.top
+    margin-bottom: 4
+    height: 14
+    color: #8fb4ff
+    font: verdana-11px-monochrome
+
+  Panel
+    id: invitePanel
+    anchors.left: parent.left
+    anchors.right: parent.right
+    anchors.bottom: buttonPanel.top
+    margin-bottom: 6
+    height: 22
+
+    TextEdit
+      id: inviteName
+      anchors.left: parent.left
+      anchors.right: inviteButton.left
+      anchors.verticalCenter: parent.verticalCenter
+      margin-right: 4
+      height: 20
+      max-length: 30
+
+    Button
+      id: inviteButton
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+      width: 70
+      height: 20
+      !text: tr('Invite')
+      @onClick: modules.game_party.invite()
+
+  Panel
+    id: buttonPanel
+    anchors.left: parent.left
+    anchors.right: parent.right
+    anchors.bottom: parent.bottom
+    height: 22
+
+    Button
+      id: sharedButton
+      anchors.left: parent.left
+      anchors.verticalCenter: parent.verticalCenter
+      width: 150
+      height: 20
+      @onClick: modules.game_party.toggleShared()
+
+    Button
+      id: leaveButton
+      anchors.right: closeButton.left
+      anchors.verticalCenter: parent.verticalCenter
+      margin-right: 6
+      width: 90
+      height: 20
+      !text: tr('Leave Party')
+      @onClick: modules.game_party.leave()
+
+    Button
+      id: closeButton
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+      width: 70
+      height: 20
+      !text: tr('Close')
+      @onClick: modules.game_party.hide()

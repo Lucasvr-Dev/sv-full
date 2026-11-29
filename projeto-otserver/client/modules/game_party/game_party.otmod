@@ -1,0 +1,10 @@
+Module
+  name: game_party
+  description: Party window (members, leadership, shared experience) and party member markers on the minimap
+  author: sv-full
+  sandboxed: true
+  scripts: [ game_party ]
+  autoload: true
+  autoload-priority: 1000
+  @onLoad: init()
+  @onUnload: terminate()

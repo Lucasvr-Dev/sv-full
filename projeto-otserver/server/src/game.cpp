@@ -73,6 +73,7 @@ void Game::start(ServiceManager* manager)
 	}
 	g_scheduler.addEvent(createSchedulerTask(EVENT_CREATURE_THINK_INTERVAL, std::bind(&Game::checkCreatures, this, 0)));
 	g_scheduler.addEvent(createSchedulerTask(EVENT_DECAYINTERVAL, std::bind(&Game::checkDecay, this)));
+	Party::startPositionBroadcast();
 }
 
 GameState_t Game::getGameState() const
@@ -4903,7 +4904,7 @@ void Game::playerInviteToParty(uint32_t playerId, uint32_t invitedId)
 	Party* party = player->getParty();
 	if (!party) {
 		party = new Party(player);
-	} else if (party->getLeader() != player) {
+	} else if (!party->isLeader(player)) {
 		return;
 	}
 
@@ -4917,13 +4918,14 @@ void Game::playerJoinParty(uint32_t playerId, uint32_t leaderId)
 		return;
 	}
 
-	Player* leader = getPlayerByID(leaderId);
-	if (!leader || !leader->isInviting(player)) {
+	// the invitation belongs to the party, not to the person who sent it (leadership may have moved since)
+	Player* inviter = getPlayerByID(leaderId);
+	if (!inviter) {
 		return;
 	}
 
-	Party* party = leader->getParty();
-	if (!party || party->getLeader() != leader) {
+	Party* party = inviter->getParty();
+	if (!party || !party->isPlayerInvited(player)) {
 		return;
 	}
 
@@ -4943,7 +4945,7 @@ void Game::playerRevokePartyInvitation(uint32_t playerId, uint32_t invitedId)
 	}
 
 	Party* party = player->getParty();
-	if (!party || party->getLeader() != player) {
+	if (!party || !party->isLeader(player)) {
 		return;
 	}
 
@@ -4963,7 +4965,7 @@ void Game::playerPassPartyLeadership(uint32_t playerId, uint32_t newLeaderId)
 	}
 
 	Party* party = player->getParty();
-	if (!party || party->getLeader() != player) {
+	if (!party || !party->isLeader(player)) {
 		return;
 	}
 
@@ -4975,6 +4977,59 @@ void Game::playerPassPartyLeadership(uint32_t playerId, uint32_t newLeaderId)
 	party->passPartyLeadership(newLeader);
 }
 
+void Game::playerPassPartyLeadershipByGuid(uint32_t playerId, uint32_t newLeaderGuid)
+{
+	Player* player = getPlayerByID(playerId);
+	if (!player) {
+		return;
+	}
+
+	Party* party = player->getParty();
+	if (!party || !party->isLeader(player) || newLeaderGuid == player->getGUID()) {
+		return;
+	}
+
+	// only a connected member can receive the leadership by an explicit transfer
+	Player* newLeader = getPlayerByGUID(newLeaderGuid);
+	if (!newLeader || newLeader->getParty() != party) {
+		return;
+	}
+
+	party->passPartyLeadership(newLeader);
+}
+
+void Game::playerKickFromParty(uint32_t playerId, uint32_t targetGuid)
+{
+	Player* player = getPlayerByID(playerId);
+	if (!player) {
+		return;
+	}
+
+	Party* party = player->getParty();
+	if (!party) {
+		return;
+	}
+
+	// leader-only authority is enforced inside Party::kickMember
+	party->kickMember(player, targetGuid);
+}
+
+void Game::playerInviteToPartyByName(uint32_t playerId, const std::string& targetName)
+{
+	Player* player = getPlayerByID(playerId);
+	if (!player) {
+		return;
+	}
+
+	Player* target = getPlayerByName(targetName);
+	if (!target) {
+		player->sendTextMessage(MESSAGE_INFO_DESCR, "A player with this name is not online.");
+		return;
+	}
+
+	playerInviteToParty(playerId, target->getID());
+}
+
 void Game::playerLeaveParty(uint32_t playerId)
 {
 	Player* player = getPlayerByID(playerId);
@@ -4983,10 +5038,11 @@ void Game::playerLeaveParty(uint32_t playerId)
 	}
 
 	Party* party = player->getParty();
-	if (!party || player->hasCondition(CONDITION_INFIGHT)) {
+	if (!party) {
 		return;
 	}
 
+	// leaving is always immediate: being in combat does not matter for the party anymore
 	party->leaveParty(player);
 }
 
@@ -4998,11 +5054,26 @@ void Game::playerEnableSharedPartyExperience(uint32_t playerId, bool sharedExpAc
 	}
 
 	Party* party = player->getParty();
-	if (!party || (player->hasCondition(CONDITION_INFIGHT) && player->getZone() != ZONE_PROTECTION)) {
+	if (!party) {
 		return;
 	}
 
 	party->setSharedExperience(player, sharedExpActive);
+}
+
+void Game::playerRequestPartyState(uint32_t playerId)
+{
+	Player* player = getPlayerByID(playerId);
+	if (!player) {
+		return;
+	}
+
+	if (Party* party = player->getParty()) {
+		party->sendStateTo(player);
+		party->broadcastPositions(true);
+	} else {
+		Party::sendNoPartyState(player);
+	}
 }
 
 void Game::sendGuildMotd(uint32_t playerId)
