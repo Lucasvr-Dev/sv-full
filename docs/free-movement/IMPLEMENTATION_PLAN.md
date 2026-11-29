@@ -4,7 +4,7 @@
 |---|---|---|---|
 | 0 | Auditoria | relatório aprovado | CONCLUÍDA |
 | 1 | Posição física: conversões, compatibilidade com `Position` real, precisão | testes passam (inclui UBSan/ASan); `freemoveprotocol.h` no cliente | CONCLUÍDA (ver PROGRESS.md) |
-| 2 | Movimento no servidor: `PhysicsSystem` integrado a `Creature`/`Game`, config `freeMovement`, CMake | servidor compila; flag desligada = comportamento idêntico; testes de movimento | pendente |
+| 2 | Movimento no servidor: `PhysicsSystem` integrado a `Creature`/`Game`, config `freeMovement`, CMake | servidor compila; flag desligada = comportamento idêntico; testes de movimento | CONCLUÍDA (ver PROGRESS.md) |
 | 3 | Protocolo: `supportsFreeMove`, `sendFreeMoveState`, `case 0xEA`, handshake | testes de pacote válido/truncado/flood; 2 clientes | pendente |
 | 4 | Cliente: input contínuo, render físico, correção | teste manual 2 clientes; sem pacote por frame | pendente |
 | 5 | AABB, broadphase, sliding, anti-stuck | testes de colisão | pendente |

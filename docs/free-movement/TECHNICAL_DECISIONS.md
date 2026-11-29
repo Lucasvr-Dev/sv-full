@@ -9,3 +9,7 @@
 | D5 | Opcodes `0xEA` / `0x4E` | canal estendido `0x32` | ambos verificados livres; `0xEA`/`0x4E` evitam parse de string | adotada (usuário pode revisar) |
 | D6 | Colisão: primeiro por tile (reuso de `queryAdd`), depois AABB | AABB direto | menor risco incremental | planejada |
 | D7 | `freeMovement=false` por padrão | ligado | não quebrar o servidor em produção | planejada |
+| D8 | `PhysicsSystem` entrega STATEs por um `StateSink` (std::function), não chamando `Player::sendFreeMoveState` | implementar `Player::supportsFreeMove/sendFreeMoveState` já na Fase 2 | mantém a Fase 2 sem depender de `ProtocolGame` (rede é Fase 3) e torna o sistema testável; a Fase 3 registra o sink | adotada (Fase 2) |
+| D9 | Relógio injetável (`setClock`) e `tick()` manual nos testes | `OTSYS_TIME()` fixo | simulação determinística, sem threads nem sleeps | adotada (Fase 2) |
+| D10 | Recurso protegido por `freeMovement` (config.lua, padrão `false`): `enable()`/`handleInput()` recusam e o `tick()` solta tudo se for desligado em runtime | só confiar que ninguém chama | garante o critério "flag desligada = legado" mesmo com chamadas indevidas | adotada (Fase 2) |
+| D11 | Física NÃO chama `Player::onWalk`/`nextAction`: mover pela física não atrasa magias | reaproveitar o walking legado | requisito "casting durante o movimento" (spells não consultam walking, ver AUDIT.md) | adotada (Fase 2) |

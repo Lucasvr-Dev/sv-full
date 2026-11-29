@@ -197,6 +197,7 @@ bool ConfigManager::load()
 	}
 
 	boolean[ALLOW_CHANGEOUTFIT] = getGlobalBoolean(L, "allowChangeOutfit", true);
+	boolean[FREE_MOVEMENT] = getGlobalBoolean(L, "freeMovement", false);
 	boolean[ONE_PLAYER_ON_ACCOUNT] = getGlobalBoolean(L, "onePlayerOnlinePerAccount", true);
 	boolean[AIMBOT_HOTKEY_ENABLED] = getGlobalBoolean(L, "hotkeyAimbotEnabled", true);
 	boolean[DISABLE_BASIC_ATTACK] = getGlobalBoolean(L, "disableBasicAttack", true);

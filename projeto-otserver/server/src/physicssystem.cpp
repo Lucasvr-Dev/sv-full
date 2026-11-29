@@ -4,6 +4,7 @@
 
 #include "physicssystem.h"
 
+#include "configmanager.h"
 #include "creature.h"
 #include "game.h"
 #include "player.h"
@@ -11,6 +12,7 @@
 #include "tile.h"
 
 extern Game g_game;
+extern ConfigManager g_config;
 
 PhysicsSystem g_physics;
 
@@ -77,9 +79,19 @@ private:
 
 } // namespace
 
+bool PhysicsSystem::isFeatureEnabled()
+{
+	return g_config.getBoolean(ConfigManager::FREE_MOVEMENT);
+}
+
+int64_t PhysicsSystem::now() const
+{
+	return clock ? clock() : OTSYS_TIME();
+}
+
 bool PhysicsSystem::enable(Creature* creature)
 {
-	if (!creature || creature->isRemoved() || isEnabled(creature->getID())) {
+	if (!isFeatureEnabled() || !creature || creature->isRemoved() || isEnabled(creature->getID())) {
 		return false;
 	}
 
@@ -87,7 +99,7 @@ bool PhysicsSystem::enable(Creature* creature)
 	entry.body.setPosition(Physics::PhysicalPosition::fromTile(creature->getPosition()));
 	pendingDisable.erase(creature->getID());
 	if (!scheduled) {
-		lastTickTime = OTSYS_TIME(); // primeiro tick mede o tempo a partir de agora
+		lastTickTime = now(); // primeiro tick mede o tempo a partir de agora
 	}
 	ensureScheduled();
 	return true;
@@ -110,7 +122,7 @@ Physics::PhysicsBody* PhysicsSystem::getBody(uint32_t creatureId)
 
 bool PhysicsSystem::handleInput(Player* player, uint8_t seq, int32_t dirX, int32_t dirY)
 {
-	if (!player || player->isRemoved()) {
+	if (!player || player->isRemoved() || !isFeatureEnabled()) {
 		return false;
 	}
 
@@ -119,7 +131,7 @@ bool PhysicsSystem::handleInput(Player* player, uint8_t seq, int32_t dirX, int32
 	}
 
 	Entry& entry = entries[player->getID()];
-	const int64_t now = OTSYS_TIME();
+	const int64_t now = this->now();
 
 	// Limite de taxa: parar nunca é descartado (senão um flood poderia impedir o jogador de parar).
 	const bool isStop = dirX == 0 && dirY == 0;
@@ -141,26 +153,21 @@ void PhysicsSystem::ensureScheduled()
 		return;
 	}
 	scheduled = true;
-	g_scheduler.addEvent(createSchedulerTask(TICK_INTERVAL_MS, std::bind(&PhysicsSystem::tick, this)));
-}
-
-void PhysicsSystem::broadcastState(Creature* creature, const FreeMoveProto::State& state)
-{
-	SpectatorVec spectators;
-	g_game.map.getSpectators(spectators, creature->getPosition(), true, true);
-	for (Creature* spectator : spectators) {
-		Player* spectatorPlayer = spectator->getPlayer();
-		if (spectatorPlayer && spectatorPlayer->supportsFreeMove()) {
-			spectatorPlayer->sendFreeMoveState(state);
-		}
-	}
+	g_scheduler.addEvent(createSchedulerTask(TICK_INTERVAL_MS, [this]() { tick(); }));
 }
 
 void PhysicsSystem::tick()
 {
 	scheduled = false;
 
-	const int64_t now = OTSYS_TIME();
+	// Recurso desligado em runtime (reload de config): solta todas as criaturas e para.
+	if (!isFeatureEnabled()) {
+		entries.clear();
+		pendingDisable.clear();
+		return;
+	}
+
+	const int64_t now = this->now();
 	const int64_t elapsed = now - lastTickTime;
 	lastTickTime = now;
 	const uint32_t dt = static_cast<uint32_t>(std::clamp<int64_t>(elapsed, 1, Physics::PhysicsBody::MAX_DT_MS));
@@ -228,8 +235,8 @@ void PhysicsSystem::tick()
 
 		const FreeMoveProto::State state = FreeMoveProto::makeState(id, body.getPosition(), body.getVelocityX(),
 		                                                           body.getVelocityY(), flags, entry.ackSeq);
-		if (entry.policy.shouldSend(now, state, entry.forceSend)) {
-			broadcastState(creature, state);
+		if (entry.policy.shouldSend(now, state, entry.forceSend) && stateSink) {
+			stateSink(creature, state);
 		}
 		entry.forceSend = false;
 	}

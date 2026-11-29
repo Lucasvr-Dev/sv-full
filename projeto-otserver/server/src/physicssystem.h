@@ -2,11 +2,17 @@
 //
 // Nenhuma criatura entra neste sistema até alguém chamar enable() ou chegar um INPUT de
 // um jogador cujo cliente fez HELLO (com config freeMovement = true). Com o recurso
-// desligado o comportamento do servidor não muda.
+// desligado (padrão) enable()/handleInput() recusam e o servidor se comporta como o legado.
+//
+// Fase 2 (servidor): corpo físico + colisão por tile + ressincronização. A entrega dos
+// STATEs aos clientes (HELLO, 0xEA, 0x4E, Player::supportsFreeMove) é a Fase 3 e entra
+// pelo StateSink, de modo que este arquivo não depende de ProtocolGame.
 
 #ifndef FS_PHYSICSSYSTEM_H
 #define FS_PHYSICSSYSTEM_H
 
+#include <cstdint>
+#include <functional>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -40,8 +46,23 @@ public:
 	// (limite de taxa). Parar (0,0) nunca é descartado.
 	bool handleInput(Player* player, uint8_t seq, int32_t dirX, int32_t dirY);
 
-	// Avança todos os corpos e envia os STATEs necessários. Chamado pelo scheduler.
+	// Avança todos os corpos e entrega os STATEs necessários ao sink. Chamado pelo scheduler.
 	void tick();
+
+	// Quem recebe os STATEs. A Fase 3 (rede) registra aqui o envio aos clientes; sem sink
+	// (ou com o recurso desligado) nada é enviado. Recebe a criatura dona e o estado.
+	using StateSink = std::function<void(Creature*, const FreeMoveProto::State&)>;
+	void setStateSink(StateSink sink) { stateSink = std::move(sink); }
+
+	// Relógio em milissegundos. Por padrão OTSYS_TIME(); testes injetam um relógio controlado
+	// para que a simulação seja determinística.
+	void setClock(std::function<int64_t()> clockFn) { clock = std::move(clockFn); }
+
+	size_t size() const { return entries.size(); }
+
+	// Recurso ligado em config.lua (freeMovement). Com false, enable()/handleInput() recusam
+	// e o tick esvazia o sistema: nenhuma criatura é movida pela física.
+	static bool isFeatureEnabled();
 
 private:
 	struct Entry {
@@ -55,10 +76,12 @@ private:
 	};
 
 	void ensureScheduled();
-	void broadcastState(Creature* creature, const FreeMoveProto::State& state);
+	int64_t now() const;
 
 	std::unordered_map<uint32_t, Entry> entries;
 	std::unordered_set<uint32_t> pendingDisable;
+	StateSink stateSink;
+	std::function<int64_t()> clock;
 	int64_t lastTickTime = 0;
 	bool scheduled = false;
 	bool inTick = false;
