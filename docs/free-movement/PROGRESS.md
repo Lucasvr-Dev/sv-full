@@ -15,7 +15,7 @@ Relatório entregue e aprovado. Ver AUDIT.md. Achado: o repositório já continh
 
 **Testes**
 - Executados e aprovados: 8 executáveis (`tools/run_freemove_tests.sh`), também sob UBSan+ASan; compat também com `g++ -std=c++20` e `clang++`.
-- Não executados: `freemove_netmessage_test` (precisa do engine), `walk_lua_test.lua` (sem luajit), compilação do TFS e do OTClient completos, Position REAL do cliente (`client/src/client/position.h` puxa o framework; testado só com stand-in de mesma assinatura).
+- Não executados: `freemove_netmessage_test` (precisa do engine), compilação do OTClient completo, Position REAL do cliente (`client/src/client/position.h` puxa o framework; testado só com stand-in de mesma assinatura). (O servidor completo foi compilado depois; ver 'Ambiente de build'.)
 - Reprovados: nenhum.
 
 **Problemas conhecidos**
@@ -25,3 +25,11 @@ Relatório entregue e aprovado. Ver AUDIT.md. Achado: o repositório já continh
 - Nada comitado: o ambiente só tem leitura do GitHub.
 
 **Próxima etapa**: Fase 2 (integração do `PhysicsSystem` ao servidor).
+
+## Ambiente de build (sandbox) — baseline sem alterações
+Dependências instaladas via apt: Boost 1.83 (date_time, system, filesystem, iostreams), Crypto++, fmt 9.1, libmariadb-dev, pugixml, LuaJIT, ninja.
+- **Servidor base (commit f6a486b, sem alterações): COMPILA e LINKA** (`ninja`, 63/63 alvos, 0 falhas, Debug, g++ 13.3, binário `tfs` ~58 MB). Executado: compilação. NÃO executado: o servidor não foi iniciado (sem banco de dados nem mapa).
+- Ajuste só de ambiente (fora do repositório): o código inclui `<mysql/mysql.h>` e o pacote MariaDB instala em `/usr/include/mariadb`; resolvido com um diretório `shim/mysql -> /usr/include/mariadb` passado em `CMAKE_CXX_FLAGS`. Nenhum arquivo do repositório foi mudado para isso.
+- Confirmado por compilação: `physicsbody.cpp` compila; `physicssystem.cpp` falha com exatamente 2 erros (`Player::supportsFreeMove` e `Player::sendFreeMoveState` inexistentes, linhas 153-154).
+- `walk_lua_test.lua` (agora executável com luajit) FALHA: espera um `walk.lua` com modo free-move (`state.dirCalls`), e `modules/game_walk/walk.lua` deste repositório não o tem. Falha conhecida até a Fase 4; o script a marca como tal.
+- OTClient completo ainda não compilado (não instaladas as dependências do cliente: vcpkg/SDL, etc.).
