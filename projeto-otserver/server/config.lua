@@ -8,6 +8,12 @@ protectionLevel = 1
 killsToRedSkull = 3
 killsToBlackSkull = 6
 pzLocked = 60000
+
+-- Party
+-- Max players per party (leader included)
+partyMaxMembers = 10
+-- Time (ms) a disconnected member keeps its slot in the party before being removed
+partyDisconnectGraceMs = 60000
 removeChargesFromRunes = true
 removeChargesFromPotions = true
 removeWeaponAmmunition = true

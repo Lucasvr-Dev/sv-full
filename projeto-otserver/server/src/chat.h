@@ -120,6 +120,7 @@ class Chat
 		ChatChannel* addUserToChannel(Player& player, uint16_t channelId);
 		bool removeUserFromChannel(const Player& player, uint16_t channelId);
 		void removeUserFromAllChannels(const Player& player);
+		void deletePartyChannel(Party* party);
 
 		bool talkToChannel(const Player& player, SpeakClasses type, const std::string& text, uint16_t channelId);
 

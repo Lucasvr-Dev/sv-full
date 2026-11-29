@@ -381,6 +381,10 @@ class Game
 		void playerJoinParty(uint32_t playerId, uint32_t leaderId);
 		void playerRevokePartyInvitation(uint32_t playerId, uint32_t invitedId);
 		void playerPassPartyLeadership(uint32_t playerId, uint32_t newLeaderId);
+		void playerPassPartyLeadershipByGuid(uint32_t playerId, uint32_t newLeaderGuid);
+		void playerKickFromParty(uint32_t playerId, uint32_t targetGuid);
+		void playerInviteToPartyByName(uint32_t playerId, const std::string& targetName);
+		void playerRequestPartyState(uint32_t playerId);
 		void playerLeaveParty(uint32_t playerId);
 		void playerEnableSharedPartyExperience(uint32_t playerId, bool sharedExpActive);
 		void playerToggleMount(uint32_t playerId, bool mount);

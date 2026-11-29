@@ -2460,6 +2460,12 @@ void LuaScriptInterface::registerFunctions()
 	registerMethod("Player", "getSlotItem", LuaScriptInterface::luaPlayerGetSlotItem);
 
 	registerMethod("Player", "getParty", LuaScriptInterface::luaPlayerGetParty);
+	registerMethod("Player", "partyInvite", LuaScriptInterface::luaPlayerPartyInvite);
+	registerMethod("Player", "partyKick", LuaScriptInterface::luaPlayerPartyKick);
+	registerMethod("Player", "partyPassLeadership", LuaScriptInterface::luaPlayerPartyPassLeadership);
+	registerMethod("Player", "partyLeave", LuaScriptInterface::luaPlayerPartyLeave);
+	registerMethod("Player", "partyShareExperience", LuaScriptInterface::luaPlayerPartyShareExperience);
+	registerMethod("Player", "partySendState", LuaScriptInterface::luaPlayerPartySendState);
 
 	registerMethod("Player", "addOutfit", LuaScriptInterface::luaPlayerAddOutfit);
 	registerMethod("Player", "addOutfitAddon", LuaScriptInterface::luaPlayerAddOutfitAddon);
@@ -9632,6 +9638,86 @@ int LuaScriptInterface::luaPlayerGetSlotItem(lua_State* L)
 	} else {
 		lua_pushnil(L);
 	}
+	return 1;
+}
+
+// Party management exposed to the party window (Lua). Every call goes through Game::player*, which
+// re-validates leader/membership on the server: the client is never trusted.
+int LuaScriptInterface::luaPlayerPartyInvite(lua_State* L)
+{
+	// player:partyInvite(targetName)
+	Player* player = getUserdata<Player>(L, 1);
+	if (!player) {
+		lua_pushnil(L);
+		return 1;
+	}
+	g_game.playerInviteToPartyByName(player->getID(), getString(L, 2));
+	pushBoolean(L, true);
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerPartyKick(lua_State* L)
+{
+	// player:partyKick(guid)
+	Player* player = getUserdata<Player>(L, 1);
+	if (!player) {
+		lua_pushnil(L);
+		return 1;
+	}
+	g_game.playerKickFromParty(player->getID(), getNumber<uint32_t>(L, 2));
+	pushBoolean(L, true);
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerPartyPassLeadership(lua_State* L)
+{
+	// player:partyPassLeadership(guid)
+	Player* player = getUserdata<Player>(L, 1);
+	if (!player) {
+		lua_pushnil(L);
+		return 1;
+	}
+	g_game.playerPassPartyLeadershipByGuid(player->getID(), getNumber<uint32_t>(L, 2));
+	pushBoolean(L, true);
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerPartyLeave(lua_State* L)
+{
+	// player:partyLeave()
+	Player* player = getUserdata<Player>(L, 1);
+	if (!player) {
+		lua_pushnil(L);
+		return 1;
+	}
+	g_game.playerLeaveParty(player->getID());
+	pushBoolean(L, true);
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerPartyShareExperience(lua_State* L)
+{
+	// player:partyShareExperience(active)
+	Player* player = getUserdata<Player>(L, 1);
+	if (!player) {
+		lua_pushnil(L);
+		return 1;
+	}
+	g_game.playerEnableSharedPartyExperience(player->getID(), getBoolean(L, 2));
+	pushBoolean(L, true);
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerPartySendState(lua_State* L)
+{
+	// player:partySendState()
+	Player* player = getUserdata<Player>(L, 1);
+	if (!player) {
+		lua_pushnil(L);
+		return 1;
+	}
+	g_game.playerRequestPartyState(player->getID());
+	pushBoolean(L, true);
 	return 1;
 }
 
