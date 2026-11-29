@@ -164,6 +164,10 @@ void ProtocolGame::release()
 			party->onMemberLogout(player);
 		}
 
+		// Free Movement: o HELLO vale só para ESTA conexão. O Player pode ficar no mundo e aceitar
+		// outro cliente (talvez sem free movement); sem isto ele herdaria o modo do cliente anterior.
+		player->resetFreeMoveSession();
+
 		player->client.reset();
 		player->decrementReferenceCounter();
 		player = nullptr;
@@ -324,6 +328,10 @@ void ProtocolGame::connect(uint32_t playerId, OperatingSystem_t operatingSystem)
 	player->clearModalWindows();
 	player->setOperatingSystem(operatingSystem);
 	player->isConnecting = false;
+
+	// Free Movement: conexão nova começa sem HELLO e sem estado físico do cliente anterior
+	// (cobre também a troca de cliente, em que o release() do antigo não zera nada).
+	player->resetFreeMoveSession();
 
 	player->client = getThis();
 	sendAddCreature(player, player->getPosition(), 0, false);

@@ -36,7 +36,7 @@ run client/freemoverender          client -Isrc/client tests/freemove/freemovere
 run client/freemove_sim            client -Isrc/client -I../server/src tests/freemove/freemove_sim_test.cpp ../server/src/physicsbody.cpp
 
 # Testes que dependem do engine completo ou de Lua: não rodam aqui.
-echo "NÃO EXECUTADO        server/freemove_netmessage (precisa do otpch.h/engine)"; skip=$((skip+1))
+echo "EM OUTRO RUNNER       server/freemove_netmessage e server/freemove_network (precisam do engine: tools/run_engine_tests.sh <build> freemove_netmessage_test.cpp freemove_network_test.cpp)"
 if command -v luajit >/dev/null 2>&1; then
   if (cd "$ROOT/client" && luajit tests/freemove/walk_lua_test.lua >"$OUT/walk_lua.out" 2>&1); then
     echo "PASSOU               client/walk_lua"; pass=$((pass+1))

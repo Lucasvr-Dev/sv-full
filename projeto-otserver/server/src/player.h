@@ -776,6 +776,8 @@ class Player final : public Creature, public Cylinder
 		void setFreeMoveHello(bool value) {
 			freeMoveHello = value;
 		}
+		// Fim/início de uma conexão: o HELLO vale só por conexão e a física do cliente anterior é solta.
+		void resetFreeMoveSession();
 		void sendFreeMoveConfig(const FreeMoveProto::Config& config) {
 			if (client) {
 				client->sendFreeMoveConfig(config);
@@ -1409,6 +1411,7 @@ class Player final : public Creature, public Cylinder
 		friend class Actions;
 		friend class IOLoginData;
 		friend class ProtocolGame;
+		friend struct FreeMoveTestAccess; // só testes de rede do Free Movement
 };
 
 #endif

@@ -59,3 +59,33 @@ Dependências instaladas via apt: Boost 1.83 (date_time, system, filesystem, ios
 
 **Próxima etapa:** Fase 3 (protocolo): `Player::supportsFreeMove`/`sendFreeMoveState`, `case 0xEA` em `ProtocolGame::parsePacket`, handshake HELLO/CONFIG, registro do `StateSink`, política para o walking legado.
 
+
+## Fase 3 — Protocolo de rede (lado do SERVIDOR concluído; cliente é a Fase 4)
+
+**Diagnóstico (antes):** o contrato (`freemoveprotocol.h`) existia e estava testado só em serialização; nada em `ProtocolGame` o usava; o `PhysicsSystem` não tinha como entregar STATEs.
+
+**Implementado** (todo o caminho novo fica inerte com `freeMovement=false`)
+- `server/src/freemovenet.h` (novo): adaptadores NetworkMessage<->contrato, usados pelo servidor e pelos testes.
+- `protocolgame.h/.cpp`: `case 0xEA` -> `parseFreeMove`; `sendFreeMoveConfig/State` (0x4E). `release()` chama `Player::resetFreeMoveSession()`; `connect()` também (esta chamada foi só revisada, ver abaixo).
+- `game.h/.cpp`: `playerFreeMoveHello` (responde CONFIG; marca o modo só se a versão bater), `playerFreeMoveInput` (exige HELLO válido, cancela walking legado ao entrar no modo, `resetIdleTime`, repassa ao `PhysicsSystem`); `playerMove` e `playerAutoWalk` recusam com `sendCancelWalk` quando `supportsFreeMove()`.
+- `player.h/.cpp`: `supportsFreeMove()`, `setFreeMoveHello`, `sendFreeMoveConfig/State`, `resetFreeMoveSession()`.
+- `physicssystem.h/.cpp`: construtor com sink padrão = envio de rede aos espectadores com HELLO válido.
+- `player.h` ganhou `friend struct FreeMoveTestAccess` (só para os testes injetarem pacotes).
+- Contrato: só os comentários de caminho (stale `sev-c/`/`cli-c/`) corrigidos, idênticos nos dois lados (`cmp`).
+- Merge de `main` (party rework, PR #8) feito nesta branch: 0 conflitos; build completo e os 331 testes da Fase 2 passaram contra o resultado.
+
+**Defeito encontrado e corrigido durante a validação:** `freeMoveHello` persistia no objeto `Player` depois da desconexão; um cliente seguinte sem HELLO herdaria o modo (walking legado recusado, 0x4E que ele não entende). Agora é zerado em `release()`/`connect()`.
+
+**Testes**
+- Executados e aprovados: servidor completo compila (Debug); `freemove_network_test` **48 verificações, 0 falhas** (ProtocolGame e Game reais, Dispatcher real em outra thread); `freemove_netmessage_test` 9/0 (agora com os adaptadores reais); `physicssystem_engine_test` 331/0 (sem regressão); testes autônomos 8 aprovados.
+- O que o teste de rede cobre: flag desligada ignora HELLO/INPUT; INPUT sem HELLO ignorado; HELLO de versão errada recebe CONFIG mas não ativa; CONFIG com 8 bytes e valores certos; INPUT move e STATE chega com ack/velocidade a quem vê e fez HELLO, e a NINGUÉM mais (sem HELLO, fora da visão); passo legado (0x68) e auto-walk (0x64) recusados com 0xB5 e sem mover; controle: sem HELLO o legado anda; 7 pacotes malformados sem efeito e sem resposta; flood de 500 INPUTs; cliente desconectado durante a física; HELLO não herdado após `release()`; desligar a flag em runtime.
+- Teste de mutação (8 defeitos introduzidos um a um): 8 detectados (walking legado aceito, STATE a quem não fez HELLO, INPUT sem HELLO, HELLO de qualquer versão, eixos trocados, flag ignorada, leitor sem validação, `release()` sem reset). O M1 SOBREVIVEU na primeira versão do teste (os dois pacotes legados eram enviados juntos e um mascarava o outro); o teste foi corrigido e o M1 passou a ser detectado. Fontes restauradas e conferidas.
+- Reprovados: nenhum no código final. Duas rodadas intermediárias falharam por erro do TESTE (jogadores sem `group`; vizinho no caminho de A) e uma por rodar o teste com objetos ainda mutados.
+- NÃO executados / NÃO cobertos: socket real, XTEA e `Connection` (os pacotes entram em `parsePacket`, já descriptografados); `ProtocolGame::connect()` (exige `Connection` real; só chama a mesma `resetFreeMoveSession`, revisada mas não executada); `Game::removeCreature(Player)`/logout real; efeito do `resetIdleTime` (sem teste); direções diagonais legadas 0x6A-0x6D individualmente (passam pelo mesmo `playerMove`); Monster/NPC; interação com o party (só merge+build+Fase 2); OTClient (Fase 4); sanitizers neste teste; build Release/LTO; servidor iniciado de verdade com banco e mapa.
+
+**Problemas conhecidos / decisões para você**
+- Follow/attack server-side ainda usam walking legado: com o modo físico ativo, um jogador que "segue" alguém não anda (Fase 9). Decisão D14 registrada.
+- STATE é enviado a quem vê a criatura; para jogadores novos entrando na visão não há "STATE inicial" enquanto o alvo está parado no centro (só o `add creature` legado). A Fase 4/5 decide se isso exige um envio ao entrar na visão.
+- O `walk_lua_test` continua como falha conhecida (Fase 4).
+
+**Próxima etapa:** Fase 4 (OTClient: HELLO/INPUT/STATE, predição, renderização sub-tile, `walk.lua` em modo free-move). Aguardo sua aprovação.

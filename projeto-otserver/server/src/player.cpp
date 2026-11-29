@@ -3344,6 +3344,12 @@ void Player::stopWalk()
 	cancelNextWalk = true;
 }
 
+void Player::resetFreeMoveSession()
+{
+	freeMoveHello = false;
+	g_physics.disable(getID());
+}
+
 bool Player::supportsFreeMove() const
 {
 	return freeMoveHello && PhysicsSystem::isFeatureEnabled();
