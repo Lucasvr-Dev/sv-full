@@ -4,5 +4,7 @@ Module
   author: sv-full
   sandboxed: true
   scripts: [ game_party ]
+  autoload: true
+  autoload-priority: 1000
   @onLoad: init()
   @onUnload: terminate()

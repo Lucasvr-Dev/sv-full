@@ -26,17 +26,17 @@ PartyMemberRow < UIWidget
   Label
     id: status
     anchors.left: level.right
-    anchors.right: leaderButton.left
+    anchors.right: parent.right
     anchors.verticalCenter: parent.verticalCenter
     margin-left: 4
-    margin-right: 4
+    margin-right: 98
     font: verdana-11px-monochrome
 
   Button
     id: leaderButton
-    anchors.right: kickButton.left
+    anchors.right: parent.right
     anchors.verticalCenter: parent.verticalCenter
-    margin-right: 3
+    margin-right: 46
     width: 46
     height: 18
     !text: tr('Leader')
@@ -140,9 +140,9 @@ MainWindow
 
     Button
       id: leaveButton
-      anchors.left: prev.right
+      anchors.right: closeButton.left
       anchors.verticalCenter: parent.verticalCenter
-      margin-left: 6
+      margin-right: 6
       width: 90
       height: 20
       !text: tr('Leave Party')

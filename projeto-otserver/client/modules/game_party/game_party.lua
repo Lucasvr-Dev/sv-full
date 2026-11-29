@@ -144,7 +144,7 @@ end
 
 local function statusFor(member)
     if not member.online then
-        local remaining = math.max(0, math.ceil((member.remaining - (g_clock.millis() - stateTime)) / 1000))
+        local remaining = math.max(0, math.ceil(((member.remaining or 0) - (g_clock.millis() - stateTime)) / 1000))
         return string.format('%s (%ds)', tr('Disconnected'), remaining), STATUS_TEXT.offline.color
     end
     local info = STATUS_TEXT[member.status] or STATUS_TEXT.alone
@@ -161,8 +161,8 @@ local function refreshWindow()
 
     local summary = window:getChildById('summary')
     local sharedInfo = window:getChildById('sharedInfo')
-    local sharedButton = window:getChildById('sharedButton')
-    local leaveButton = window:getChildById('leaveButton')
+    local sharedButton = window:recursiveGetChildById('sharedButton')
+    local leaveButton = window:recursiveGetChildById('leaveButton')
     local invitePanel = window:getChildById('invitePanel')
     local invitesLabel = window:getChildById('invitesLabel')
 
@@ -192,11 +192,11 @@ local function refreshWindow()
         row:getChildById('status'):setColor(color)
 
         local me = selfMember()
-        local canManage = leader and me and member.id ~= me.id
+        local canManage = (leader and me ~= nil and member.id ~= me.id) and true or false
         local leaderButton = row:getChildById('leaderButton')
         local kickButton = row:getChildById('kickButton')
         -- administrative controls only exist for the leader (the server re-checks every request anyway)
-        leaderButton:setVisible(canManage and member.online)
+        leaderButton:setVisible(canManage and member.online == true)
         kickButton:setVisible(canManage)
         local memberId = member.id
         leaderButton.onClick = function() send('leader', {id = memberId}) end
@@ -204,8 +204,9 @@ local function refreshWindow()
         row:setTooltip(isLead and tr('Party leader') or '')
     end
 
-    if #state.invites > 0 then
-        invitesLabel:setText(tr('Pending invitations') .. ': ' .. table.concat(state.invites, ', '))
+    local invites = state.invites or {}
+    if #invites > 0 then
+        invitesLabel:setText(tr('Pending invitations') .. ': ' .. table.concat(invites, ', '))
     else
         invitesLabel:setText('')
     end
