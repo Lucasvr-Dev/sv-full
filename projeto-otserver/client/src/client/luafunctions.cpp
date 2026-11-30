@@ -236,6 +236,8 @@ void Client::registerLuaFunctions()
     g_lua.bindSingletonFunction("g_game", "walk", &Game::walk, &g_game);
     g_lua.bindSingletonFunction("g_game", "autoWalk", &Game::autoWalk, &g_game);
     g_lua.bindSingletonFunction("g_game", "forceWalk", &Game::forceWalk, &g_game);
+    g_lua.bindSingletonFunction("g_game", "isFreeMoveEnabled", &Game::isFreeMoveEnabled, &g_game);
+    g_lua.bindSingletonFunction("g_game", "setFreeMoveDirection", &Game::setFreeMoveDirection, &g_game);
     g_lua.bindSingletonFunction("g_game", "turn", &Game::turn, &g_game);
     g_lua.bindSingletonFunction("g_game", "stop", &Game::stop, &g_game);
     g_lua.bindSingletonFunction("g_game", "look", &Game::look, &g_game);

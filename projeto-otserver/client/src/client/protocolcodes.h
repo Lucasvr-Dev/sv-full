@@ -81,6 +81,7 @@ namespace Proto
         GameServerDetachPaperdoll = 61,
         GameServerFeatures = 67,
         GameServerFloorDescription = 75,
+        GameServerFreeMove = 78, // 0x4E: Free Movement (CONFIG/STATE), ver freemoveprotocol.h
 
         // original tibia ONLY
         GameServerWeaponProficiencyExperience = 92,
@@ -249,6 +250,7 @@ namespace Proto
 
         // otclient ONLY
         ClientExtendedOpcode = 50,
+        ClientFreeMove = 234, // 0xEA: Free Movement (HELLO/INPUT), ver freemoveprotocol.h
         ClientChangeMapAwareRange = 51,
 
         // NOTE: add any custom opcodes in this range

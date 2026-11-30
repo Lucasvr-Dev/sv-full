@@ -120,6 +120,45 @@ int main()
 		CHECK(directionFromVelocity(-5, 96) == 2);   // quase vertical: cardinal
 	}
 
+	// 9) STATE -> pixels de mundo -> offset do sprite (a conversão que o Creature usa)
+	{
+		FreeMoveProto::State s;
+		s.tileX = 100; s.tileY = 50; s.z = 7;
+		s.offX = 128; s.offY = 128; // centro
+		Vec2 w = worldPxFromState(s);
+		CHECK(near(w.x, 100 * 32 + 16) && near(w.y, 50 * 32 + 16));
+		PixelOffset o = centerOffsetPx(w, 100, 50, 32);
+		CHECK(o.x == 0 && o.y == 0);                   // centrado no próprio tile: sem offset
+
+		s.offX = 0; s.offY = 255;                      // borda esquerda / quase borda inferior
+		w = worldPxFromState(s);
+		CHECK(near(w.x, 100 * 32) && near(w.y, 50 * 32 + 255 / 8.0));
+		o = centerOffsetPx(w, 100, 50, 32);
+		CHECK(o.x == -16 && o.y == 16);                // 16 px = metade do tile
+
+		// tile lógico do cliente (0x6D) atrás do tile do STATE: coordenadas absolutas mantêm o render
+		s.tileX = 101; s.offX = 128;
+		o = centerOffsetPx(worldPxFromState(s), 100, 50, 32);
+		CHECK(o.x == 32);                              // um tile inteiro à frente, sem salto
+
+		// sprite de 64 px por tile: o offset escala
+		s.tileX = 100; s.offX = 64; s.offY = 128;      // 8 px à esquerda do centro
+		o = centerOffsetPx(worldPxFromState(s), 100, 50, 64);
+		CHECK(o.x == -16 && o.y == 0);
+
+		// arredondamento simétrico (lround): -0.4 -> 0, -0.6 -> -1, +0.6 -> +1
+		CHECK(centerOffsetPx(Vec2{100 * 32 + 16 - 0.4, 50 * 32 + 16}, 100, 50, 32).x == 0);
+		CHECK(centerOffsetPx(Vec2{100 * 32 + 16 - 0.6, 50 * 32 + 16}, 100, 50, 32).x == -1);
+		CHECK(centerOffsetPx(Vec2{100 * 32 + 16 + 0.6, 50 * 32 + 16}, 100, 50, 32).x == 1);
+
+		// ida e volta pelo contrato: PhysicalPosition -> State -> px de mundo bate com a posição física (<= 1/8 px)
+		const Physics::PhysicalPosition p = Physics::PhysicalPosition(Physics::tileToUnits(32000, 777), Physics::tileToUnits(31000, 1500), 7);
+		const FreeMoveProto::State st = FreeMoveProto::makeState(9, p, 0, 0, 0, 0);
+		const Vec2 wp = worldPxFromState(st);
+		CHECK(std::fabs(wp.x - static_cast<double>(p.x) / Physics::UNITS_PER_PIXEL) <= 0.125);
+		CHECK(std::fabs(wp.y - static_cast<double>(p.y) / Physics::UNITS_PER_PIXEL) <= 0.125);
+	}
+
 	std::printf("%d verificacoes, %d falhas\n", total, fails);
 	return fails ? 1 : 0;
 }

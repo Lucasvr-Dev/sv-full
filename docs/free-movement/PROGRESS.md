@@ -89,3 +89,30 @@ Dependências instaladas via apt: Boost 1.83 (date_time, system, filesystem, ios
 - O `walk_lua_test` continua como falha conhecida (Fase 4).
 
 **Próxima etapa:** Fase 4 (OTClient: HELLO/INPUT/STATE, predição, renderização sub-tile, `walk.lua` em modo free-move). Aguardo sua aprovação.
+
+## Fase 4 — OTClient (lado do CLIENTE)
+
+**Diagnóstico (antes):** o cliente tinha só lógica pura com testes (`freemoveinput.h`, `freemoverender.h`, contrato) e um teste Lua que definia a API esperada de `walk.lua`; nenhum gancho em C++ (protocolo, `Game`, `Creature`) e `walk_lua_test` era falha conhecida.
+
+**Implementado**
+- Protocolo: opcodes, `freemovenet.h`, `sendFreeMoveHello/Input`, `parseFreeMove`.
+- `Game`: estado do modo (liga só com CONFIG compatível), `setFreeMoveDirection`, ciclo de INPUT/keepalive, `processFreeMoveState`; `walk/forceWalk/autoWalk` viram no-op em modo livre.
+- `Creature`: `onFreeMoveState`, `updateFreeMove` (por frame; câmera, `updateWalkingTile`, animação de pernas, direção por velocidade), `terminateFreeMove`, `isWalking()` inclui o modo livre; `walk`/`stopWalk`/`onAppear` ajustados para não animar passo legado por cima.
+- `walk.lua`: teclas seguradas -> soma de vetores -> `setFreeMoveDirection`; repetição de tecla não agenda passo; virar não altera movimento; perder foco manda parar; modo clássico intacto.
+- `freemoverender.h`: `worldPxFromState`, `centerOffsetPx` (conversão testável).
+- `tools/check_client_syntax.sh`: portão de compilação reproduzível.
+
+**Testes**
+- Executados e aprovados: `walk_lua_test` **17/0** (era falha conhecida); `freemoverender` 52/0 (inclui a conversão nova); demais autônomos (8) iguais; suíte autônoma completa **9/9, também com UBSan+ASan**; `check_client_syntax.sh`: **10/10 unidades compilam** (somente sintaxe/tipos). O mesmo portão, antes de eu corrigir, pegou 3 erros reais meus (tipo do evento, include faltando).
+- Mutation testing do `walk.lua`: 5 de 6 mutantes detectados. O L2 (virar alterar a direção de movimento em modo livre) SOBREVIVEU: `changeWalkDir` só toca estado do caminho clássico, não observável pela interface do teste. Tratei como praticamente equivalente; não forcei um teste artificial.
+- Falhas intermediárias do meu teste: `Position` inexistente no teste autônomo; `offY` herdado de outro caso. Nenhuma no código final.
+- **NÃO executado / NÃO verificado:** o cliente NUNCA foi compilado por inteiro, linkado nem rodado; nada foi visto na tela. Portanto NÃO está verificado: o desenho sub-tile e a ordem de desenho (z-order) na tela; a câmera seguindo o offset; a animação de pernas; a interação real com `Tile::draw`/`updateWalkingTile`; o HELLO/CONFIG/INPUT/STATE ponta a ponta cliente<->servidor; a tolerância a ping alto; o `-fsyntax-only` não prova linkagem nem runtime. Também sem teste: C++ do `Creature`/`Game` (só compilação), flood de teclas contra o limite de pacotes/s do servidor, e o efeito de `isWalking()` em outros chamadores (`mapview.cpp:522` e Lua).
+
+**Problemas conhecidos**
+- Auto-walk (clique para andar), joystick e qualquer módulo que chame `g_game.walk/autoWalk` não funcionam em modo livre até a Fase 9 (D20).
+- Sem predição: latência de entrada visível (D19).
+- Se o servidor desligar `freeMovement` em runtime depois do HELLO, o cliente continua em modo livre e o personagem não anda até relogar (não há mensagem de "desligado").
+- Monster/NPC seguem no caminho legado.
+
+**Próxima etapa:** Fase 5 (motor de colisão: AABB contra itens/criaturas, não só por tile). Antes disso recomendo UM teste de verdade no jogo (compilar o cliente completo no seu ambiente, `freeMovement = true`) porque a validação visual da Fase 4 ainda não existe. Aguardo sua aprovação.
+

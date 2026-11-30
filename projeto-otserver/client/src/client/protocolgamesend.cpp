@@ -26,6 +26,7 @@
 #include "framework/net/outputmessage.h"
 #include "protocolcodes.h"
 #include "thingtypemanager.h"
+#include "freemovenet.h"
 #include "thingtype.h"
 #include "framework/util/crypt.h"
 
@@ -41,6 +42,24 @@ void ProtocolGame::sendExtendedOpcode(const uint8_t opcode, const std::string& b
     } else {
         g_logger.error("Unable to send extended opcode {}, extended opcodes are not enabled", opcode);
     }
+}
+
+void ProtocolGame::sendFreeMoveHello()
+{
+    const auto& msg = std::make_shared<OutputMessage>();
+    msg->addU8(Proto::ClientFreeMove);
+    FreeMoveWriter writer{ *msg };
+    FreeMoveProto::writeHello(writer, FreeMoveProto::CONTRACT_VERSION);
+    send(msg);
+}
+
+void ProtocolGame::sendFreeMoveInput(const FreeMoveProto::Input& input)
+{
+    const auto& msg = std::make_shared<OutputMessage>();
+    msg->addU8(Proto::ClientFreeMove);
+    FreeMoveWriter writer{ *msg };
+    FreeMoveProto::writeInput(writer, input);
+    send(msg);
 }
 
 void ProtocolGame::sendLoginPacket(const uint32_t challengeTimestamp, const uint8_t challengeRandom)

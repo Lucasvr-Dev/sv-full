@@ -1,12 +1,11 @@
-> **Estado real (auditoria, Fase 0/1):** este documento descreve o CONTRATO. A integração ainda NÃO existe:
-> o servidor não trata `0xEA` no `ProtocolGame`, `Player::supportsFreeMove`/`sendFreeMoveState` não existem, a chave
-> `freeMovement` ainda não está em `config.lua`, e o cliente não inclui `freemoveinput.h`/`freemoverender.h` em nenhum
-> `.cpp`. Os pontos marcados abaixo como "padrão `false`" e `Creature::getPhysicalSnapshot` são planejados (Fases 2-4).
-> Os caminhos `sev-c/` e `cli-c/` citados são de outra máquina; neste repositório são `server/` e `client/`.
+> **Estado (após a Fase 4):** este documento descreve o CONTRATO. Está integrado no servidor (Fase 3: `0xEA`/`0x4E`
+> em `ProtocolGame`, `freeMovement` em `config.lua`, padrão `false`) e no cliente (Fase 4: `Game`, `Creature`,
+> `walk.lua`), mas o cliente completo ainda NÃO foi compilado/executado nem visto na tela. Ver
+> `docs/free-movement/PROGRESS.md` e `NETWORK_PROTOCOL.md`. Neste repositório os diretórios são `server/` e `client/`.
 
 # Protocolo Free Movement (Fase 3)
 
-Fonte da verdade: `freemoveprotocol.h`, idêntico em `sev-c/src/` e `cli-c/src/client/`.
+Fonte da verdade: `freemoveprotocol.h`, idêntico em `server/src/` e `client/src/client/`.
 Todos os campos são **little-endian**. O servidor é autoritativo: o cliente envia só **direção**, nunca posição.
 
 ## Opcodes

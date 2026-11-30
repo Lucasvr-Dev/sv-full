@@ -36,6 +36,7 @@
 #include "missile.h"
 #include "thingtype.h"
 #include "thingtypemanager.h"
+#include "freemovenet.h"
 #include "framework/core/eventdispatcher.h"
 #include "framework/net/inputmessage.h"
 #include "paperdollmanager.h"
@@ -133,6 +134,9 @@ void ProtocolGame::parseMessage(const InputMessagePtr& msg)
                     break;
                 case Proto::GameServerExtendedOpcode: // otclient only
                     parseExtendedOpcode(msg);
+                    break;
+                case Proto::GameServerFreeMove:
+                    parseFreeMove(msg);
                     break;
                 case Proto::GameServerChangeMapAwareRange:
                     parseChangeMapAwareRange(msg);
@@ -3574,6 +3578,31 @@ void ProtocolGame::parseModalDialog(const InputMessagePtr& msg)
     const bool priority = static_cast<bool>(msg->getU8());
 
     g_game.processModalDialog(windowId, title, message, buttonList, enterButton, escapeButton, choiceList, priority);
+}
+
+// Free Movement: servidor -> cliente (0x4E). O opcode já foi consumido por parseMessage.
+// Os read* consomem o pacote INTEIRO antes de validar, então um pacote inválido é descartado sem
+// desalinhar o restante da mensagem. Subtipo desconhecido não tem tamanho conhecido: lança, e o
+// catch de parseMessage registra o erro e desconecta (melhor do que interpretar lixo).
+void ProtocolGame::parseFreeMove(const InputMessagePtr& msg)
+{
+    FreeMoveReader reader{ *msg };
+    switch (msg->getU8()) {
+        case FreeMoveProto::S_CONFIG: {
+            FreeMoveProto::Config config;
+            if (FreeMoveProto::readConfig(reader, config))
+                g_game.processFreeMoveConfig(config);
+            break;
+        }
+        case FreeMoveProto::S_STATE: {
+            FreeMoveProto::State state;
+            if (FreeMoveProto::readState(reader, state))
+                g_game.processFreeMoveState(state);
+            break;
+        }
+        default:
+            throw stdext::exception("ProtocolGame::parseFreeMove: subtipo desconhecido");
+    }
 }
 
 void ProtocolGame::parseExtendedOpcode(const InputMessagePtr& msg)

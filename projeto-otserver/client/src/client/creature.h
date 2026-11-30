@@ -28,6 +28,8 @@
 #include <framework/graphics/cachedtext.h>
 
 #include "staticdata.h"
+#include "freemoveprotocol.h"
+#include "freemoverender.h"
 
  // @bindclass
 class Creature : public Thing
@@ -144,7 +146,11 @@ public:
     ticks_t getWalkTicksElapsed() { return m_walkTimer.ticksElapsed(); }
 
     bool isPassable() const { return m_passable; }
-    bool isWalking() { return m_walking; }
+    // Free Movement: criatura posicionada por STATE conta como "andando" para o desenho (o Tile só a
+    // desenha pelo caminho de criaturas-em-movimento quando isWalking(), senão desenharia duas vezes).
+    bool isWalking() { return m_walking || m_freeMoving; }
+    void onFreeMoveState(const FreeMoveProto::State& state);
+    bool isFreeManaged() const;
 
     bool isRemoved() { return m_removed; }
     bool isRemoved() const { return m_removed; }
@@ -216,6 +222,9 @@ minHeight,
     const std::vector<PaperdollPtr>& getPaperdolls() { return m_paperdolls; };
 
 protected:
+    // keepState=true mantém o histórico do suavizador (criatura parou centrada, segue "gerida" pela física).
+    void terminateFreeMove(bool keepState = false);
+    void updateFreeMove();
     virtual void terminateWalk();
     virtual void onWalking() {};
     void updateWalkOffset(uint8_t totalPixelsWalked);
@@ -234,6 +243,11 @@ protected:
     void onPositionChange(const Position& newPos, const Position& oldPos) override;
 
     bool m_walking{ false };
+
+    FreeMove::RenderSmoother m_freeRender;
+    bool m_freeMoving{ false };
+    int64_t m_freeLastStateAt{ 0 };
+    EventPtr m_freeUpdateEvent;
 
     Point m_walkOffset;
     Otc::Direction m_direction{ Otc::South };

@@ -33,6 +33,7 @@
 #include "thingtype.h"
 #include "thingtypemanager.h"
 #include "tile.h"
+#include "framework/core/clock.h"
 #include "framework/core/eventdispatcher.h"
 #include "framework/core/graphicalapplication.h"
 #include "framework/luaengine/luainterface.h"
@@ -84,6 +85,8 @@ void Game::resetGameStates()
         m_pingEvent->cancel();
         m_pingEvent = nullptr;
     }
+
+    resetFreeMove();
 
     if (m_checkConnectionEvent) {
         m_checkConnectionEvent->cancel();
@@ -168,6 +171,10 @@ void Game::processGameStart()
 {
     m_online = true;
     g_app.resetTargetFps();
+
+    // Free Movement: oferece o contrato ao servidor. Servidor sem o recurso (ou com freeMovement=false)
+    // ignora o pacote e nada muda; o modo só liga quando o CONFIG de resposta for compatível.
+    m_protocolGame->sendFreeMoveHello();
 
     // synchronize fight modes with the server
     m_protocolGame->sendChangeFightModes(m_fightMode, m_chaseMode, m_safeFight, m_pvpMode);
@@ -657,9 +664,82 @@ void Game::safeLogout()
     m_protocolGame->sendLogout();
 }
 
+// ---- Free Movement ----------------------------------------------------------------------------
+
+void Game::resetFreeMove()
+{
+    if (m_freeMoveEvent) {
+        m_freeMoveEvent->cancel();
+        m_freeMoveEvent = nullptr;
+    }
+    m_freeMoveEnabled = false;
+    m_freeMoveDirX = m_freeMoveDirY = 0;
+    m_freeMoveInput.reset();
+}
+
+void Game::processFreeMoveConfig(const FreeMoveProto::Config& config)
+{
+    // Cliente e servidor precisam falar o mesmo contrato e a mesma grade (2048 unidades por tile,
+    // tile de 32 px): o render converte STATE em pixels com essas constantes.
+    const bool compatible = config.version == FreeMoveProto::CONTRACT_VERSION &&
+        config.unitsPerTile == Physics::UNITS_PER_TILE && config.cellPixels == Physics::CELL_PIXELS;
+    if (!compatible) {
+        g_logger.warning("Free Movement: CONFIG do servidor incompativel (versao {}, {} unidades/tile, celula {} px); usando movimento classico.",
+            config.version, config.unitsPerTile, config.cellPixels);
+        resetFreeMove();
+        return;
+    }
+
+    if (m_freeMoveEnabled)
+        return; // CONFIG repetido
+
+    m_freeMoveEnabled = true;
+    m_freeMoveInput.reset();
+    // Reenvia mudanças represadas pelo limite de taxa e mantém o keepalive (o servidor para quem
+    // fica mudo por 1 s). 50 ms = MIN_INTERVAL_MS do InputSender.
+    m_freeMoveEvent = g_dispatcher.cycleEvent([this] { pollFreeMoveInput(); }, FreeMove::InputSender::MIN_INTERVAL_MS);
+    g_lua.callGlobalField("g_game", "onFreeMoveEnabled");
+}
+
+void Game::processFreeMoveState(const FreeMoveProto::State& state)
+{
+    if (!m_freeMoveEnabled)
+        return;
+
+    CreaturePtr creature = g_map.getCreatureById(state.creatureId);
+    if (!creature && m_localPlayer && m_localPlayer->getId() == state.creatureId)
+        creature = m_localPlayer;
+    if (creature)
+        creature->onFreeMoveState(state);
+}
+
+void Game::setFreeMoveDirection(const int dirX, const int dirY)
+{
+    m_freeMoveDirX = static_cast<int8_t>(std::clamp(dirX, -1, 1));
+    m_freeMoveDirY = static_cast<int8_t>(std::clamp(dirY, -1, 1));
+    pollFreeMoveInput();
+}
+
+void Game::pollFreeMoveInput()
+{
+    if (!m_freeMoveEnabled || !m_protocolGame || !isOnline())
+        return;
+
+    // Morto não anda; o INPUT de parar sai pelo mesmo caminho (nunca é descartado pelo servidor).
+    const bool blocked = m_dead || !m_localPlayer || m_localPlayer->isDead();
+
+    FreeMoveProto::Input input;
+    if (m_freeMoveInput.poll(g_clock.millis(), blocked ? 0 : m_freeMoveDirX, blocked ? 0 : m_freeMoveDirY, input))
+        m_protocolGame->sendFreeMoveInput(input);
+}
+
 bool Game::walk(const Otc::Direction direction)
 {
     if (!canPerformGameAction() || direction == Otc::InvalidDirection)
+        return false;
+
+    // Free Movement: o servidor recusa passos tile a tile (0xB5); o movimento é por setFreeMoveDirection.
+    if (m_freeMoveEnabled)
         return false;
 
     g_lua.callGlobalField("g_game", "onWalk", direction);
@@ -672,6 +752,10 @@ bool Game::walk(const Otc::Direction direction)
 void Game::autoWalk(const std::vector<Otc::Direction>& dirs, const Position& startPos)
 {
     if (!canPerformGameAction())
+        return;
+
+    // Free Movement: o auto-walk por pacote (0x64) é recusado pelo servidor até a Fase 9 (pathfinding).
+    if (m_freeMoveEnabled)
         return;
 
     if (dirs.size() == 0)
@@ -701,7 +785,7 @@ void Game::autoWalk(const std::vector<Otc::Direction>& dirs, const Position& sta
 
 void Game::forceWalk(const Otc::Direction direction)
 {
-    if (!canPerformGameAction())
+    if (!canPerformGameAction() || m_freeMoveEnabled)
         return;
 
     if (m_mapUpdateTimer.first || m_localPlayer->m_preWalks.size() == 1) {

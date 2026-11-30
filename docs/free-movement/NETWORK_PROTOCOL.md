@@ -17,3 +17,13 @@ Ligado em `ProtocolGame`:
 - Pacote truncado, direção inválida (bits sobrando / valor 3) ou subtipo desconhecido: ignorado, sem efeito e sem resposta.
 
 Testes: `server/tests/freemove_netmessage_test.cpp` (bytes exatos), `server/tests/freemove_network_test.cpp` (ProtocolGame e Game reais; ver PROGRESS.md).
+
+## Lado do CLIENTE (Fase 4)
+
+- `Proto::ClientFreeMove = 234 (0xEA)` e `Proto::GameServerFreeMove = 78 (0x4E)` em `client/src/client/protocolcodes.h` (ambos livres no cliente; 0xEA livre também no servidor).
+- Envio: `ProtocolGame::sendFreeMoveHello()` (no `Game::processGameStart`) e `sendFreeMoveInput()`; adaptadores em `client/src/client/freemovenet.h`.
+- Recebimento: `ProtocolGame::parseFreeMove` -> `Game::processFreeMoveConfig` / `processFreeMoveState` -> `Creature::onFreeMoveState`. Os `read*` consomem o pacote inteiro antes de validar (pacote inválido não desalinha o fluxo); subtipo desconhecido lança e o `catch` de `parseMessage` desconecta.
+- INPUT: `g_game.setFreeMoveDirection(dx, dy)` (Lua) -> `FreeMove::InputSender` (mudança imediata respeitando 50 ms; keepalive a cada 250 ms; ciclo de 50 ms no `Game` reenvia mudanças represadas). Morto envia parar.
+- Lua: `g_game.isFreeMoveEnabled()`, `g_game.setFreeMoveDirection(dx, dy)`, callback global `g_game.onFreeMoveEnabled`.
+- Rede in-game limitada: o INPUT respeita o balde do servidor (20/s) e o limite geral de pacotes/s do servidor; mashing de teclas junto com outros pacotes frequentes pode se aproximar dele (NÃO medido).
+
