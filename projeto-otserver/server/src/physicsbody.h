@@ -15,6 +15,7 @@
 #define FS_PHYSICSBODY_H
 
 #include <cstdint>
+#include <vector>
 
 #include "physicalposition.h"
 
@@ -24,6 +25,15 @@ struct TileRef {
 	int32_t x = 0;
 	int32_t y = 0;
 	uint8_t z = 0;
+};
+
+// Caixa alinhada aos eixos (AABB) em unidades físicas, intervalo semiaberto [min, max):
+// encostar exatamente na borda de outra caixa NÃO conta como sobreposição.
+struct Box {
+	int32_t minX = 0;
+	int32_t minY = 0;
+	int32_t maxX = 0;
+	int32_t maxY = 0;
 };
 
 enum class CrossResult : uint8_t {
@@ -48,6 +58,17 @@ public:
 	// Coordenadas fora do mapa nunca chegam aqui: o corpo já as trata como bloqueadas.
 	virtual bool isTileBlocked(int32_t tileX, int32_t tileY, uint8_t z) = 0;
 
+	// Broadphase de corpos: acrescenta a 'out' as caixas dos OUTROS corpos sólidos (criaturas que
+	// bloqueiam este corpo) que podem tocar 'region' no andar z. Chamado uma vez por update() com a
+	// região varrida pelo movimento do tick. Pode devolver corpos além da região (o filtro exato é
+	// do PhysicsBody). Padrão: nenhum obstáculo (só terreno), como na Fase 2.
+	virtual void collectObstacles(const Box& region, uint8_t z, std::vector<Box>& out)
+	{
+		(void)region;
+		(void)z;
+		(void)out;
+	}
+
 	// Chamado quando o CENTRO do corpo cruza para um tile adjacente.
 	// (dx, dy) tem exatamente um componente diferente de zero (-1 ou +1).
 	virtual CrossResult onCenterCross(int32_t dx, int32_t dy, TileRef& relocated) = 0;
@@ -64,6 +85,7 @@ public:
 	// Define a posição (teleporte/spawn). Zera velocidade e resíduos, mantém o input.
 	void setPosition(const PhysicalPosition& p);
 	const PhysicalPosition& getPosition() const { return pos; }
+	Box getBox() const { return Box{pos.x - halfX, pos.y - halfY, pos.x + halfX, pos.y + halfY}; }
 
 	void setHalfExtent(int32_t halfX, int32_t halfY);
 	int32_t getHalfExtentX() const { return halfX; }
@@ -98,6 +120,8 @@ private:
 
 	void computeDesiredVelocity(int32_t& vx, int32_t& vy) const;
 	AxisResult moveAxis(bool horizontal, int32_t delta, ICollisionWorld& world);
+	// Recorta o movimento no eixo contra as caixas de 'obstacles'. Devolve true se algo bloqueou.
+	bool clipToObstacles(bool horizontal, bool positive, int32_t oldC, int32_t& newC) const;
 
 	PhysicalPosition pos;
 	int32_t halfX = DEFAULT_HALF_EXTENT;
@@ -110,6 +134,7 @@ private:
 	int64_t remX = 0; // resíduo em unidades*ms (evita drift ao truncar)
 	int64_t remY = 0;
 	bool locked = false;
+	std::vector<Box> obstacles; // reutilizado a cada update() (sem alocação em regime)
 };
 
 } // namespace Physics

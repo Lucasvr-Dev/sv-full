@@ -44,6 +44,10 @@ public:
 	bool isEnabled(uint32_t creatureId) const { return entries.find(creatureId) != entries.end(); }
 	Physics::PhysicsBody* getBody(uint32_t creatureId);
 
+	// Caixa (AABB) que a criatura ocupa agora: a do corpo físico se ela está sob a física; senão a
+	// caixa padrão centrada no tile (Monster/NPC/jogador no modo clássico ficam parados no centro).
+	Physics::Box getBox(const Creature* creature) const;
+
 	// INPUT de um jogador (já validado pelo protocolo: direções em -1..1).
 	// Ativa a física do jogador se ainda não estiver ativa. Retorna false se descartado
 	// (limite de taxa). Parar (0,0) nunca é descartado.

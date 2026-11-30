@@ -40,6 +40,42 @@ public:
 		return tile->queryAdd(0, *creature, 1, FLAG_IGNOREBLOCKCREATURE) != RETURNVALUE_NOERROR;
 	}
 
+	// Broadphase: varre só os tiles que podem conter o centro de um corpo que toque 'region'
+	// (margem de um tile cobre qualquer meia-largura permitida, < meio tile). Quem bloqueia segue a
+	// regra legada de Tile::queryAdd: fantasma nunca bloqueia; jogador de acesso nunca é bloqueado;
+	// jogador pode atravessar quem canWalkthroughEx permite (zona de proteção/nível baixo, se o
+	// walkthrough estiver ligado). Usa a variante Ex por ser sem efeito colateral (a canWalkthrough
+	// real grava o instante da tentativa); a decisão final de trocar de tile continua sendo do
+	// queryAdd real em onCenterCross.
+	void collectObstacles(const Physics::Box& region, uint8_t z, std::vector<Physics::Box>& out) override
+	{
+		const Player* mover = creature->getPlayer();
+		if (mover && mover->isAccessPlayer()) {
+			return;
+		}
+
+		const int32_t x0 = std::max(0, Physics::unitsToTile(region.minX - Physics::TILE_CENTER));
+		const int32_t y0 = std::max(0, Physics::unitsToTile(region.minY - Physics::TILE_CENTER));
+		const int32_t x1 = std::min<int32_t>(Physics::MAX_TILE_COORD, Physics::unitsToTile(region.maxX - 1 + Physics::TILE_CENTER));
+		const int32_t y1 = std::min<int32_t>(Physics::MAX_TILE_COORD, Physics::unitsToTile(region.maxY - 1 + Physics::TILE_CENTER));
+
+		for (int32_t ty = y0; ty <= y1; ++ty) {
+			for (int32_t tx = x0; tx <= x1; ++tx) {
+				const Tile* tile = g_game.map.getTile(static_cast<uint16_t>(tx), static_cast<uint16_t>(ty), z);
+				const CreatureVector* creatures = tile ? tile->getCreatures() : nullptr;
+				if (!creatures) {
+					continue;
+				}
+				for (const Creature* other : *creatures) {
+					if (other == creature || other->isInGhostMode() || (mover && mover->canWalkthroughEx(other))) {
+						continue;
+					}
+					out.push_back(g_physics.getBox(other));
+				}
+			}
+		}
+	}
+
 	CrossResult onCenterCross(int32_t dx, int32_t dy, TileRef& relocated) override
 	{
 		Direction dir;
@@ -137,6 +173,19 @@ Physics::PhysicsBody* PhysicsSystem::getBody(uint32_t creatureId)
 {
 	auto it = entries.find(creatureId);
 	return it == entries.end() ? nullptr : &it->second.body;
+}
+
+Physics::Box PhysicsSystem::getBox(const Creature* creature) const
+{
+	auto it = entries.find(creature->getID());
+	if (it != entries.end()) {
+		return it->second.body.getBox();
+	}
+
+	const Position& tilePos = creature->getPosition();
+	const Physics::PhysicalPosition center = Physics::PhysicalPosition::fromTile(tilePos);
+	constexpr int32_t half = Physics::PhysicsBody::DEFAULT_HALF_EXTENT;
+	return Physics::Box{center.x - half, center.y - half, center.x + half, center.y + half};
 }
 
 bool PhysicsSystem::handleInput(Player* player, uint8_t seq, int32_t dirX, int32_t dirY)

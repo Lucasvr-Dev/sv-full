@@ -9,7 +9,7 @@ Princípio: o mapa continua tile-based; acrescenta-se uma camada física contín
 | Physical Position | `Physics::PhysicalPosition` int32, 1 tile = 2048 unidades (1 px = 64) | servidor (verdade) |
 | Velocity | unidades/s, calculada pelo servidor a partir de `getStepDuration()` | servidor |
 | Movement Input | direção (dirX, dirY em -1..1) | cliente envia, servidor valida |
-| Collision Bounds | AABB (meia-largura padrão 10 px) | servidor (Fase 5) |
+| Collision Bounds | AABB (meia-largura padrão 10 px) | servidor (Fase 5, criaturas) |
 | Render Position | double px de mundo, extrapolação + correção | cliente |
 | Combat Position | ponto físico do conjurador | servidor (Fase 6) |
 

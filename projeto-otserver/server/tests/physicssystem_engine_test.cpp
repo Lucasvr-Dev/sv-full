@@ -100,6 +100,7 @@ static Player* newPlayer(const char* name, const Position& pos)
 	Player* p = new Player(nullptr);
 	p->setName(name);
 	p->setVocation(1);
+	p->setGroup(g_game.groups.getGroup(1)); // collectObstacles/queryAdd consultam group->access
 	// internalPlaceCreature: coloca no mapa e registra o ID, sem o login de Game::placeCreature
 	// (Player::onCreatureAppear(isLogin) consulta o banco de dados, que não existe aqui).
 	const bool placed = g_game.internalPlaceCreature(p, pos, false, true);
@@ -125,6 +126,7 @@ int main()
 	std::setvbuf(stdout, nullptr, _IONBF, 0); // se travar, a saída até ali não se perde
 	std::printf("== inicialização do engine ==\n");
 	if (!g_config.load()) { std::printf("ERRO: config.lua\n"); return 2; }
+	if (!g_game.groups.load()) { std::printf("ERRO: groups\n"); return 2; }
 	if (!g_vocations.loadFromXml()) { std::printf("ERRO: vocations\n"); return 2; }
 	if (!Item::items.loadFromOtb("data/items/items.otb")) { std::printf("ERRO: items.otb\n"); return 2; }
 	if (!Item::items.loadFromXml()) { std::printf("ERRO: items.xml\n"); return 2; }
@@ -336,6 +338,74 @@ int main()
 	tickFor(100);
 	CHECK(g_physics.size() == before11 - 1);
 	CHECK(g_physics.getBody(p10->getID()) == nullptr);
+
+	// ---------------------------------------------------------------- 11b) colisão AABB entre criaturas (Fase 5)
+	std::printf("== 11b) AABB contra outra criatura ==\n");
+	g_config.setBoolean(ConfigManager::FREE_MOVEMENT, true);
+	g_config.setBoolean(ConfigManager::ALLOW_WALKTHROUGH, false); // jogadores de nível baixo atravessam; aqui testamos o bloqueio
+	{
+		Player* a = newPlayer("BlockerA", Position(90, 95, FLOOR_Z)); // parado, sem física
+		Player* b = newPlayer("MoverB", Position(90, 98, FLOOR_Z));
+		CHECK(g_physics.handleInput(b, 1, 0, -1)); // norte
+		const PhysicsBody* bb = g_physics.getBody(b->getID());
+		CHECK(bb != nullptr);
+		const Physics::Box ab = g_physics.getBox(a);
+		bool overlap = false;
+		for (int i = 0; i < 80 && bb; ++i) {
+			if (i % 8 == 0) { CHECK(g_physics.handleInput(b, 10 + i, 0, -1)); } // keepalive (timeout de 1 s)
+			tickFor(50);
+			const Physics::Box m = bb->getBox();
+			if (m.minX < ab.maxX && m.maxX > ab.minX && m.minY < ab.maxY && m.maxY > ab.minY) { overlap = true; }
+		}
+		CHECK(!overlap);
+		CHECK(bb && bb->getPosition().y == ab.maxY + bb->getHalfExtentY()); // encostou exatamente na borda da caixa de A
+		CHECK(b->getPosition().y == 96);          // centro ainda no tile 96, A segue no 95
+		CHECK(a->getPosition() == Position(90, 95, FLOOR_Z));
+		CHECK(g_physics.handleInput(b, 200, 0, 0));
+		tickFor(100);
+
+		// Ghost não bloqueia.
+		Player* c = newPlayer("GhostC", Position(95, 95, FLOOR_Z));
+		c->switchGhostMode();
+		Player* d = newPlayer("MoverD", Position(95, 98, FLOOR_Z));
+		CHECK(g_physics.handleInput(d, 1, 0, -1));
+		for (int i = 0; i < 60; ++i) {
+			if (i % 8 == 0) { CHECK(g_physics.handleInput(d, 10 + i, 0, -1)); }
+			tickFor(50);
+		}
+		CHECK(d->getPosition().y < 95);
+		CHECK(g_physics.handleInput(d, 200, 0, 0));
+		tickFor(100);
+
+		// Walkthrough (regra existente do TFS: alvo de nível baixo): atravessa em vez de bloquear.
+		g_config.setBoolean(ConfigManager::ALLOW_WALKTHROUGH, true);
+		Player* e = newPlayer("TargetE", Position(100, 95, FLOOR_Z));
+		Player* f = newPlayer("MoverF", Position(100, 98, FLOOR_Z));
+		CHECK(f->canWalkthroughEx(e));
+		CHECK(g_physics.handleInput(f, 1, 0, -1));
+		for (int i = 0; i < 60; ++i) {
+			if (i % 8 == 0) { CHECK(g_physics.handleInput(f, 10 + i, 0, -1)); }
+			tickFor(50);
+		}
+		CHECK(f->getPosition().y < 95);
+		CHECK(g_physics.handleInput(f, 200, 0, 0));
+		tickFor(100);
+		g_config.setBoolean(ConfigManager::ALLOW_WALKTHROUGH, false);
+
+		// Jogador com acesso (GM) nunca é bloqueado por criaturas.
+		Player* g1 = newPlayer("BlockerG", Position(105, 95, FLOOR_Z));
+		Player* gm = newPlayer("GM", Position(105, 98, FLOOR_Z));
+		gm->setGroup(g_game.groups.getGroup(4));
+		CHECK(gm->isAccessPlayer() && !gm->canWalkthroughEx(g1) == false);
+		for (int i = 0; i < 60; ++i) {
+			if (i == 0) { CHECK(g_physics.handleInput(gm, 1, 0, -1)); }
+			if (i % 8 == 0 && i) { CHECK(g_physics.handleInput(gm, 10 + i, 0, -1)); }
+			tickFor(50);
+		}
+		CHECK(gm->getPosition().y < 95);
+		CHECK(g_physics.handleInput(gm, 200, 0, 0));
+		tickFor(100);
+	}
 
 	// ---------------------------------------------------------------- 12) desligar em runtime
 	std::printf("== 12) desligar o recurso em runtime solta tudo ==\n");

@@ -116,3 +116,25 @@ Dependências instaladas via apt: Boost 1.83 (date_time, system, filesystem, ios
 
 **Próxima etapa:** Fase 5 (motor de colisão: AABB contra itens/criaturas, não só por tile). Antes disso recomendo UM teste de verdade no jogo (compilar o cliente completo no seu ambiente, `freeMovement = true`) porque a validação visual da Fase 4 ainda não existe. Aguardo sua aprovação.
 
+
+## Fase 5 — Motor de colisão (AABB contra criaturas, broadphase, slide, anti-stuck)
+
+**Diagnóstico (antes):** a física só colidia com TERRENO por tile (`isTileBlocked`) e com a regra do centro (`queryAdd` ao cruzar o centro do tile). Criaturas só bloqueavam pelo `queryAdd` no instante em que o CENTRO tentava entrar no tile delas: duas caixas podiam se sobrepor em quase meio tile.
+
+**Implementado**
+- `physicsbody.h/.cpp`: `Physics::Box` ([min,max) em unidades), `ICollisionWorld::collectObstacles(region, z, out)` (padrão: nenhum), `PhysicsBody::getBox()`, `clipToObstacles`. A cada `update` o corpo pede ao mundo os obstáculos da região varrida (caixa antes ∪ depois do deslocamento) e `moveAxis` recorta cada eixo: obstáculo à frente => para exatamente na borda; sobreposição já existente => só permite mover para LONGE do centro do obstáculo (anti-stuck, sempre dá para se separar; centros iguais podem se separar); toque transversal não bloqueia; slide por eixo (já existia) continua valendo.
+- `physicssystem.h/.cpp`: `PhysicsSystem::getBox(creature)` (caixa do corpo, ou caixa padrão no centro do tile para quem não tem corpo); `TileCollisionWorld::collectObstacles` varre os tiles da região (± meio tile), ignora a si mesmo, ghost e quem `canWalkthroughEx` libera.
+- A regra do centro (`queryAdd`) foi MANTIDA como árbitro final da troca de tile.
+
+**Testes**
+- Executados e aprovados: `physicsbody` **71/0** (era 41; novos: parada na borda, slide, toque transversal, anti-stuck nos dois sentidos, centros iguais, overshoot de 1 unidade nos dois sentidos, região de varredura, passeio aleatório 20 000 passos sem aprofundar sobreposição, determinismo); também com UBSan+ASan. `physicssystem_engine_test` **382/0** (novo 11b: jogador real bloqueado por outro jogador na borda exata da caixa, ghost não bloqueia, walkthrough de nível baixo atravessa, GM atravessa). `freemove_network_test` 48/0, `freemove_netmessage_test` 9/0, suíte autônoma 9/9.
+- Mutation testing: 8 mutantes em `clipToObstacles` — 2 sobreviveram na 1a rodada (toque transversal por causa de um fake que filtrava de menos; centro igual no sentido negativo; off-by-one de 1 unidade), corrigi os testes e hoje só sobrevive o equivalente (`<=` em vez de `<` na detecção de sobreposição por eixo: tocar e ir em direção resulta na mesma posição). 3 mutantes em `collectObstacles`: ghost e walkthrough mortos; o `if (mover->isAccessPlayer()) return` é EQUIVALENTE (`canWalkthroughEx` já libera GM).
+- Falhas intermediárias do meu teste (nenhuma no código final): o INPUT expira em 1 s sem keepalive (o corpo parou sozinho), e jogadores de nível baixo atravessam por `allowWalkthrough` (o teste de bloqueio desliga a opção).
+- **NÃO executado / NÃO verificado:** Monster/NPC sob física (só Player move); AABB de ITENS (item continua bloqueando por tile inteiro, como no TFS); escadas/teleports/mudança de andar pelo movimento próprio; `Game::removeCreature` real (só o trecho equivalente); custo em CPU com muitas criaturas (Fase 10); o cliente (sem predição de colisão, D19 segue valendo); `canWalkthrough` com estado (a versão pura `canWalkthroughEx` é mais permissiva, D27).
+
+**Problemas conhecidos**
+- O corpo de uma criatura sem física é uma caixa padrão no centro do tile: criaturas grandes/hitbox customizada só na Fase 7.
+- Duas criaturas em movimento: a colisão usa a posição do tick corrente de cada uma (ordem de iteração define quem "chega primeiro"); sem ressincronização especial.
+- Alteração do skillanimation do usuário (flicker) ainda não foi commitada; revalidar conflito quando for.
+
+**Próxima etapa:** Fase 6 (casting independente do movimento). Aguardo sua aprovação.
