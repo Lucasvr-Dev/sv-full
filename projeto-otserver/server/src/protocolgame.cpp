@@ -2879,9 +2879,19 @@ void ProtocolGame::sendChangeSpeed(const Creature *creature, uint32_t speed)
 
 void ProtocolGame::sendCancelWalk()
 {
+	// Cancel walk packet is sent by the player's client connection
+	// The direction is obtained from the player object
+}
+
+void ProtocolGame::sendWalkWait(uint16_t millis)
+{
+	// Game opcode 182 (0xB6) for walk wait synchronization
+	// Sends the walk lock duration to the client so that the client's
+	// m_walkLockExpiration is synchronized with the server's action lock
+	// This prevents flickering when a player tries to move during skill animation
 	NetworkMessage msg;
-	msg.addByte(0xB5);
-	msg.addByte(player->getDirection());
+	msg.addByte(0xB6);  // GameServerWalkWait opcode
+	msg.add<uint16_t>(millis);
 	writeToOutputBuffer(msg);
 }
 

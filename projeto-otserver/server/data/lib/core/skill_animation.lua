@@ -15,6 +15,9 @@
 --    4. finish() é idempotente e roda dentro de pcall nos passos.
 --    5. Um globalevent (sweep) encerra animações vencidas / de jogador que
 --       sumiu, e logout/morte chamam SkillAnimation.cancel().
+--    6. Sincronização de walk lock: Player:setActionLock envia o duração
+--       do lock via GameServerWalkWait (opcode 182) para o cliente, que
+--       sincroniza m_walkLockExpiration e previne flickering de movimentação.
 --  O estado fica em SkillAnimation.active, preservado em /reload scripts.
 -- =============================================================================
 
