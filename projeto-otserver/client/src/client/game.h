@@ -25,6 +25,8 @@
 #include "declarations.h"
 #include "protocolgame.h"
 #include "staticdata.h"
+#include "freemoveinput.h"
+#include "freemoveprotocol.h"
 
 #include "framework/core/declarations.h"
 
@@ -338,6 +340,14 @@ public:
     bool canPerformGameAction() const;
 
     bool isOnline() { return m_online; }
+
+    // Free Movement (Fase 4). Só fica ativo depois de um CONFIG compatível do servidor; sem isso
+    // (servidor com freeMovement=false, outro servidor, versão diferente) tudo segue o modo clássico.
+    bool isFreeMoveEnabled() const { return m_freeMoveEnabled; }
+    // Direção desejada agora (-1..1 por eixo); (0,0) = parar. Envia INPUT com limite de taxa + keepalive.
+    void setFreeMoveDirection(int dirX, int dirY);
+    void processFreeMoveConfig(const FreeMoveProto::Config& config);
+    void processFreeMoveState(const FreeMoveProto::State& state);
     bool isLogging() { return !m_online && m_protocolGame; }
     bool isDead() { return m_dead; }
     bool isAttacking();
@@ -466,6 +476,14 @@ private:
 
     bool m_tileThingsLuaCallback{ false };
     bool m_online{ false };
+
+    bool m_freeMoveEnabled{ false };
+    int8_t m_freeMoveDirX{ 0 };
+    int8_t m_freeMoveDirY{ 0 };
+    FreeMove::InputSender m_freeMoveInput;
+    ScheduledEventPtr m_freeMoveEvent;
+    void pollFreeMoveInput();
+    void resetFreeMove();
     bool m_dead{ false };
     bool m_expertPvpMode{ false };
     bool m_connectionFailWarned{ false };

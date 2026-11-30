@@ -1,32 +1,39 @@
 // Verifica que o NetworkMessage REAL do servidor produz/consome exatamente os bytes do contrato.
-// Compilar a partir da raiz do repositório (precisa dos headers do engine, não linka o servidor):
-//   g++ -std=c++17 -Wall -Wextra -Isrc tests/freemove_netmessage_test.cpp -o freemove_netmessage_test
+// Roda pelo runner de integração (linka os objetos do servidor, menos otserv.cpp):
+//   tools/run_engine_tests.sh <diretório-de-build> freemove_netmessage_test.cpp
 #include "otpch.h"
 
+#include "databasetasks.h"
+#include "game.h"
+#include "configmanager.h"
+#include "monsters.h"
+#include "rsa.h"
+#include "scheduler.h"
+#include "tasks.h"
+#include "vocation.h"
 #include "networkmessage.h"
 #include "freemoveprotocol.h"
+#include "freemovenet.h"
 
 #include <cstdio>
 #include <vector>
 
+// Globais que o otserv.cpp define (o link do runner não inclui o otserv.cpp, que tem o main).
+DatabaseTasks g_databaseTasks;
+Dispatcher g_dispatcher;
+Scheduler g_scheduler;
+Game g_game;
+ConfigManager g_config;
+Monsters g_monsters;
+Vocations g_vocations;
+RSA g_RSA;
+std::mutex g_loaderLock;
+std::condition_variable g_loaderSignal;
+std::unique_lock<std::mutex> g_loaderUniqueLock(g_loaderLock);
+
 using namespace FreeMoveProto;
 
-// Mesmos adaptadores de protocolgame.cpp (mantidos em sincronia manualmente: são 10 linhas).
-struct FreeMoveWriter {
-	NetworkMessage& msg;
-	void u8(uint8_t v) { msg.addByte(v); }
-	void u16(uint16_t v) { msg.add<uint16_t>(v); }
-	void u32(uint32_t v) { msg.add<uint32_t>(v); }
-	void i16(int16_t v) { msg.add<int16_t>(v); }
-};
-struct FreeMoveReader {
-	NetworkMessage& msg;
-	uint8_t u8() { return msg.getByte(); }
-	uint16_t u16() { return msg.get<uint16_t>(); }
-	uint32_t u32() { return msg.get<uint32_t>(); }
-	int16_t i16() { return msg.get<int16_t>(); }
-	bool ok() const { return !msg.isOverrun(); }
-};
+// Os adaptadores são os REAIS: freemovenet.h é o mesmo header que o ProtocolGame usa.
 
 static int fails = 0, total = 0;
 #define CHECK(c) do { ++total; if (!(c)) { ++fails; std::printf("FALHOU %s:%d  %s\n", __FILE__, __LINE__, #c); } } while (0)

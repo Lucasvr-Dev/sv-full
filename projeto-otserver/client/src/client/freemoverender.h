@@ -126,6 +126,31 @@ private:
 	bool has = false;
 };
 
+// Posição de mundo em px de protocolo (32 px por tile) representada por um STATE (precisão de 1/8 px).
+inline Vec2 worldPxFromState(const FreeMoveProto::State& s)
+{
+	const double tile = Physics::TILE_PIXELS;
+	return Vec2{s.tileX * tile + s.offX / 8.0, s.tileY * tile + s.offY / 8.0};
+}
+
+struct PixelOffset {
+	int x = 0;
+	int y = 0;
+};
+
+// Deslocamento, em px de SPRITE (spriteSize por tile), do centro desenhado em relação ao centro do tile
+// lógico (tileX, tileY) que o cliente tem agora. Usa coordenadas absolutas, então continua certo
+// quando o tile lógico (0x6D) e o do STATE (0x4E) diferem por alguns frames.
+inline PixelOffset centerOffsetPx(const Vec2& render, int tileX, int tileY, int spriteSize)
+{
+	const double tile = Physics::TILE_PIXELS;
+	const double scale = spriteSize / tile;
+	PixelOffset o;
+	o.x = static_cast<int>(std::lround((render.x - (tileX * tile + tile / 2)) * scale));
+	o.y = static_cast<int>(std::lround((render.y - (tileY * tile + tile / 2)) * scale));
+	return o;
+}
+
 // Direção de 8 vias (como Otc::Direction) a partir da velocidade, sem depender do engine.
 // 0 = Norte, 1 = Leste, 2 = Sul, 3 = Oeste, 4 = NE, 5 = SE, 6 = SW, 7 = NW; -1 = parado.
 inline int directionFromVelocity(int16_t vx, int16_t vy)

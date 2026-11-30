@@ -90,6 +90,10 @@ mysqlSock = ""
 -- NOTE: forceMonsterTypesOnLoad loads all monster types on startup to validate them.
 -- You can disable it to save some memory if you don't see any errors at startup.
 allowChangeOutfit = true
+
+-- Free Movement (movimentação física contínua). Desligado por padrão: com false o servidor
+-- se comporta exatamente como o TFS tradicional (tile a tile).
+freeMovement = false
 freePremium = false
 kickIdlePlayerAfterMinutes = 15
 maxMessageBuffer = 4

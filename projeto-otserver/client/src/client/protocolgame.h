@@ -25,6 +25,7 @@
 #include "declarations.h"
 #include "framework/net/protocol.h"
 #include "staticdata.h"
+#include "freemoveprotocol.h"
 
 class ProtocolGame final : public Protocol
 {
@@ -32,6 +33,8 @@ public:
     void login(std::string_view accountName, std::string_view accountPassword, std::string_view host, uint16_t port, std::string_view characterName, std::string_view authenticatorToken, std::string_view sessionKey);
 
     void sendExtendedOpcode(uint8_t opcode, const std::string& buffer);
+    void sendFreeMoveHello();
+    void sendFreeMoveInput(const FreeMoveProto::Input& input);
     void sendLoginPacket(uint32_t challengeTimestamp, uint8_t challengeRandom);
     void sendEnterGame();
     void sendLogout();
@@ -311,6 +314,7 @@ private:
     void parsePlayerInventory(const InputMessagePtr& msg);
     void parseModalDialog(const InputMessagePtr& msg);
     void parseExtendedOpcode(const InputMessagePtr& msg);
+    void parseFreeMove(const InputMessagePtr& msg);
     void parseChangeMapAwareRange(const InputMessagePtr& msg);
     void parseCreaturesMark(const InputMessagePtr& msg);
     // 12x

@@ -6,7 +6,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <algorithm>
 #include <set>
+#include <vector>
 #include <utility>
 
 using namespace Physics;
@@ -27,6 +29,17 @@ struct FakeWorld : ICollisionWorld {
 		return onCross ? onCross(dx, dy, r) : CrossResult::MOVED;
 	}
 	void wall(int32_t x, int32_t y) { walls.insert({x, y}); }
+
+	std::vector<Box> obstacles;
+	Box lastRegion{0, 0, 0, 0};
+	int collectCalls = 0;
+	void collectObstacles(const Box& r, uint8_t, std::vector<Box>& out) override {
+		++collectCalls;
+		lastRegion = r;
+		for (const Box& o : obstacles) {
+			if (o.minX <= r.maxX && o.maxX >= r.minX && o.minY <= r.maxY && o.maxY >= r.minY) { out.push_back(o); }
+		}
+	}
 };
 
 static PhysicsBody makeBody(int32_t tileX, int32_t tileY, int32_t offX, int32_t offY, int32_t speed)
@@ -289,6 +302,182 @@ int main()
 			for (const auto& t : w.walls) { if (overlaps(b, t.first, t.second)) { ok = false; } }
 		}
 		CHECK(ok);
+	}
+
+
+	// 16) Obstáculo à frente: para na borda (sem entrar), sem deslizar para o lado em eixo livre.
+	{
+		FakeWorld w;
+		auto b = makeBody(100, 100, 1024, 1024, ONE_TILE_PER_SEC);
+		const int32_t cx = b.getPosition().x, cy = b.getPosition().y;
+		const int32_t half = b.getHalfExtentX();
+		const int32_t oMin = cx + half + 500;
+		w.obstacles.push_back(Box{oMin, cy - half, oMin + 1280, cy + half});
+		b.setInput(1, 0);
+		for (int i = 0; i < 30; ++i) { b.update(100, w); }
+		CHECK(b.getPosition().x == oMin - half);
+		CHECK(b.getPosition().y == cy);
+		CHECK(w.collectCalls > 0);
+	}
+
+	// 17) Slide: movimento diagonal contra obstáculo mantém o eixo livre.
+	{
+		FakeWorld w;
+		auto b = makeBody(100, 100, 1024, 1024, ONE_TILE_PER_SEC);
+		const int32_t cx = b.getPosition().x, cy = b.getPosition().y, half = b.getHalfExtentX();
+		const int32_t oMin = cx + half + 200;
+		w.obstacles.push_back(Box{oMin, cy - 3 * half, oMin + 1280, cy + 3 * half});
+		b.setInput(1, 1);
+		for (int i = 0; i < 10; ++i) { b.update(100, w); }
+		CHECK(b.getPosition().x == oMin - half);
+		CHECK(b.getPosition().y > cy);
+	}
+
+	// 18) Toque transversal (encostado, sem sobreposição) não bloqueia.
+	{
+		FakeWorld w;
+		auto b = makeBody(100, 100, 1024, 1024, ONE_TILE_PER_SEC);
+		const int32_t cx = b.getPosition().x, cy = b.getPosition().y, half = b.getHalfExtentX();
+		// obstáculo imediatamente acima: maxY == cy - half (semiaberto, apenas toca)
+		w.obstacles.push_back(Box{cx - half, cy - half - 1280, cx + half + 5000, cy - half});
+		b.setInput(1, 0);
+		for (int i = 0; i < 5; ++i) { b.update(100, w); }
+		CHECK(b.getPosition().x > cx + 500);
+		CHECK(b.getPosition().y == cy);
+	}
+
+	// 19) Anti-stuck: já sobreposto -> pode se afastar, não pode se aprofundar.
+	{
+		FakeWorld w;
+		auto b = makeBody(100, 100, 1024, 1024, ONE_TILE_PER_SEC);
+		const int32_t cx = b.getPosition().x, cy = b.getPosition().y, half = b.getHalfExtentX();
+		// obstáculo centrado 300 unidades à direita do corpo (sobrepõe)
+		w.obstacles.push_back(Box{cx + 300 - half, cy - half, cx + 300 + half, cy + half});
+		b.setInput(1, 0); // em direção ao centro do obstáculo
+		b.update(100, w);
+		CHECK(b.getPosition().x == cx);
+		b.setInput(-1, 0); // afastando
+		b.update(100, w);
+		CHECK(b.getPosition().x < cx);
+		// continua afastando até sair; depois o obstáculo passa a bloquear normalmente
+		for (int i = 0; i < 20; ++i) { b.update(100, w); }
+		const int32_t x1 = b.getPosition().x;
+		b.setInput(1, 0);
+		for (int i = 0; i < 20; ++i) { b.update(100, w); }
+		CHECK(b.getPosition().x == cx + 300 - 2 * half);
+		CHECK(b.getPosition().x > x1);
+	}
+
+	// 20) Anti-stuck simétrico (obstáculo à esquerda) e centros iguais podem se separar.
+	{
+		FakeWorld w;
+		auto b = makeBody(100, 100, 1024, 1024, ONE_TILE_PER_SEC);
+		const int32_t cx = b.getPosition().x, cy = b.getPosition().y, half = b.getHalfExtentX();
+		w.obstacles.push_back(Box{cx - 300 - half, cy - half, cx - 300 + half, cy + half});
+		b.setInput(-1, 0);
+		b.update(100, w);
+		CHECK(b.getPosition().x == cx);
+		b.setInput(1, 0);
+		b.update(100, w);
+		CHECK(b.getPosition().x > cx);
+
+		FakeWorld w2;
+		auto c = makeBody(100, 100, 1024, 1024, ONE_TILE_PER_SEC);
+		w2.obstacles.push_back(Box{cx - half, cy - half, cx + half, cy + half}); // mesmo centro
+		c.setInput(1, 0);
+		c.update(100, w2);
+		CHECK(c.getPosition().x > cx);
+	}
+
+	// 21) Região de varredura cobre a caixa antes e depois do deslocamento.
+	{
+		FakeWorld w;
+		auto b = makeBody(100, 100, 1024, 1024, ONE_TILE_PER_SEC);
+		const int32_t cx = b.getPosition().x, cy = b.getPosition().y, half = b.getHalfExtentX();
+		b.setInput(1, -1);
+		b.update(100, w);
+		CHECK(w.collectCalls == 1);
+		CHECK(w.lastRegion.minX <= cx - half && w.lastRegion.maxX >= cx + half + 100);
+		CHECK(w.lastRegion.minY <= cy - half - 100 && w.lastRegion.maxY >= cy + half);
+	}
+
+	// 22) Passeio aleatório com obstáculos móveis estáticos: nunca aprofunda sobreposição.
+	{
+		FakeWorld w;
+		auto b = makeBody(100, 100, 1024, 1024, 3 * UNITS_PER_TILE);
+		const int32_t cx = b.getPosition().x, cy = b.getPosition().y;
+		for (int i = 0; i < 12; ++i) {
+			const int32_t ox = cx + ((i * 7) % 11 - 5) * 1500, oy = cy + ((i * 5) % 9 - 4) * 1500;
+			w.obstacles.push_back(Box{ox, oy, ox + 1280, oy + 1280});
+		}
+		auto depth = [&](const Box& o) -> int64_t {
+			const PhysicalPosition& p = b.getPosition();
+			const int64_t h = b.getHalfExtentX();
+			const int64_t ox = std::min<int64_t>(p.x + h, o.maxX) - std::max<int64_t>(p.x - h, o.minX);
+			const int64_t oy = std::min<int64_t>(p.y + h, o.maxY) - std::max<int64_t>(p.y - h, o.minY);
+			return (ox > 0 && oy > 0) ? std::min(ox, oy) : 0;
+		};
+		bool ok = true;
+		uint32_t s = 777;
+		std::vector<int64_t> prev(w.obstacles.size());
+		for (size_t k = 0; k < prev.size(); ++k) { prev[k] = depth(w.obstacles[k]); }
+		for (int i = 0; i < 20000 && ok; ++i) {
+			s = s * 1664525u + 1013904223u;
+			b.setInput((int32_t)((s >> 8) % 3) - 1, (int32_t)((s >> 12) % 3) - 1);
+			b.update(1 + (s >> 16) % 120, w);
+			for (size_t k = 0; k < prev.size(); ++k) {
+				const int64_t d = depth(w.obstacles[k]);
+				if (prev[k] == 0 && d > 0) { ok = false; }
+				prev[k] = d;
+			}
+		}
+		CHECK(ok);
+	}
+
+	// 23) Sem obstáculos: comportamento idêntico ao anterior (determinismo com/sem lista vazia).
+	{
+		FakeWorld w1, w2;
+		auto a = makeBody(100, 100, 1024, 1024, ONE_TILE_PER_SEC);
+		auto b = a;
+		a.setInput(1, 1); b.setInput(1, 1);
+		for (int i = 0; i < 50; ++i) { a.update(37, w1); b.update(37, w2); }
+		CHECK(a.getPosition() == b.getPosition());
+	}
+
+
+	// 24) Precisão de 1 unidade: overshoot de exatamente 1 unidade é cortado (ambos os sentidos).
+	{
+		FakeWorld w;
+		auto b = makeBody(100, 100, 1024, 1024, 1024); // 1024 u/s
+		const int32_t cx = b.getPosition().x, cy = b.getPosition().y, half = b.getHalfExtentX();
+		w.obstacles.push_back(Box{cx + half + 255, cy - half, cx + half + 255 + 1280, cy + half});
+		b.setInput(1, 0);
+		b.update(250, w); // desloca 256 -> 1 unidade além da borda
+		CHECK(b.getPosition().x == cx + 255);
+
+		FakeWorld w2;
+		auto c = makeBody(100, 100, 1024, 1024, 1024);
+		w2.obstacles.push_back(Box{cx - half - 255 - 1280, cy - half, cx - half - 255, cy + half});
+		c.setInput(-1, 0);
+		c.update(250, w2);
+		CHECK(c.getPosition().x == cx - 255);
+	}
+
+	// 25) Centros iguais, sentido negativo e vertical, também podem se separar.
+	{
+		FakeWorld w;
+		auto b = makeBody(100, 100, 1024, 1024, ONE_TILE_PER_SEC);
+		const int32_t cx = b.getPosition().x, cy = b.getPosition().y, half = b.getHalfExtentX();
+		w.obstacles.push_back(Box{cx - half, cy - half, cx + half, cy + half});
+		b.setInput(-1, 0);
+		b.update(100, w);
+		CHECK(b.getPosition().x < cx);
+		FakeWorld w2;
+		auto c = makeBody(100, 100, 1024, 1024, ONE_TILE_PER_SEC);
+		w2.obstacles.push_back(Box{cx - half, cy - half, cx + half, cy + half});
+		c.setInput(0, -1);
+		c.update(100, w2);
+		CHECK(c.getPosition().y < cy);
 	}
 
 	std::printf("%d verificacoes, %d falhas\n", total, fails);

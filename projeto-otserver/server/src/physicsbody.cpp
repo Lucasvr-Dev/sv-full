@@ -105,6 +105,12 @@ MoveResult PhysicsBody::update(uint32_t dtMs, ICollisionWorld& world)
 	bool blockedX = false;
 	bool blockedY = false;
 
+	// Broadphase de corpos: região varrida pelo movimento deste tick (a caixa só anda dentro dela).
+	obstacles.clear();
+	world.collectObstacles(Box{pos.x - halfX + std::min(dx, 0), pos.y - halfY + std::min(dy, 0),
+	                           pos.x + halfX + std::max(dx, 0), pos.y + halfY + std::max(dy, 0)},
+	                       pos.z, obstacles);
+
 	// Sub-passos alternando os eixos: o corpo "desliza" ao encostar em um deles.
 	while ((dx != 0 && !blockedX) || (dy != 0 && !blockedY)) {
 		if (dx != 0 && !blockedX) {
@@ -140,6 +146,58 @@ MoveResult PhysicsBody::update(uint32_t dtMs, ICollisionWorld& world)
 		remY = 0;
 	}
 	return (blockedX || blockedY) ? MoveResult::BLOCKED : MoveResult::MOVED;
+}
+
+// Regras (todas em inteiros):
+//  - obstáculo À FRENTE (a borda dele ainda não foi tocada): o movimento para na borda;
+//  - já SOBREPOSTO no eixo (nasceu/foi colocado assim): só pode se afastar do centro do obstáculo.
+//    Assim dois corpos presos um no outro sempre conseguem se separar (anti-stuck), e nenhum
+//    consegue se aprofundar;
+//  - obstáculo só encostando na faixa transversal (borda com borda) não bloqueia.
+bool PhysicsBody::clipToObstacles(bool horizontal, bool positive, int32_t oldC, int32_t& newC) const
+{
+	const int32_t half = horizontal ? halfX : halfY;
+	const int32_t other = horizontal ? pos.y : pos.x;
+	const int32_t otherHalf = horizontal ? halfY : halfX;
+	const int32_t tMin = other - otherHalf;
+	const int32_t tMax = other + otherHalf;
+	const int32_t oldMin = oldC - half;
+	const int32_t oldMax = oldC + half;
+
+	bool blocked = false;
+	for (const Box& o : obstacles) {
+		const int32_t oTMin = horizontal ? o.minY : o.minX;
+		const int32_t oTMax = horizontal ? o.maxY : o.maxX;
+		if (oTMin >= tMax || oTMax <= tMin) {
+			continue; // não cruza a faixa transversal da caixa
+		}
+
+		const int32_t oMin = horizontal ? o.minX : o.minY;
+		const int32_t oMax = horizontal ? o.maxX : o.maxY;
+
+		if (oMin < oldMax && oMax > oldMin) {
+			// já sobreposto no eixo: bloqueia só se o movimento for em direção ao centro do obstáculo
+			const int64_t twiceObstacleCenter = static_cast<int64_t>(oMin) + oMax;
+			const int64_t twiceOwnCenter = 2 * static_cast<int64_t>(oldC);
+			const bool toward = positive ? twiceObstacleCenter > twiceOwnCenter : twiceObstacleCenter < twiceOwnCenter;
+			if (toward) {
+				newC = oldC;
+				blocked = true;
+			}
+			continue;
+		}
+
+		if (positive) {
+			if (oMin >= oldMax && newC + half > oMin) {
+				newC = oMin - half;
+				blocked = true;
+			}
+		} else if (oMax <= oldMin && newC - half < oMax) {
+			newC = oMax + half;
+			blocked = true;
+		}
+	}
+	return blocked;
 }
 
 // Move o corpo 'delta' unidades (|delta| <= MAX_STEP) em um eixo.
@@ -187,6 +245,11 @@ PhysicsBody::AxisResult PhysicsBody::moveAxis(bool horizontal, int32_t delta, IC
 				break;
 			}
 		}
+	}
+
+	// 1b) Outros corpos (AABB contra AABB).
+	if (!obstacles.empty() && clipToObstacles(horizontal, delta > 0, oldC, newC)) {
+		blocked = true;
 	}
 	c = newC;
 

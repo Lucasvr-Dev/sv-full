@@ -6,6 +6,14 @@ local nextWalkDir = nil
 local lastWalkDir = nil
 local lastCancelWalkTime = 0
 
+-- Free Movement: teclas seguradas (tecla -> direção). O servidor recebe a SOMA dos vetores (limitada a
+-- -1..1 por eixo), então diagonal = duas teclas e direções opostas se anulam. Fica vazio no modo clássico.
+local heldKeys = {}
+local dirVectors = {
+    [North] = { 0, -1 }, [East] = { 1, 0 }, [South] = { 0, 1 }, [West] = { -1, 0 },
+    [NorthEast] = { 1, -1 }, [SouthEast] = { 1, 1 }, [SouthWest] = { -1, 1 }, [NorthWest] = { -1, -1 },
+}
+
 
 local keys = {
     { "Up",      North },
@@ -31,10 +39,28 @@ local turnKeys = {
 
 WalkController = Controller:new()
 
+--- Free Movement: envia ao servidor a direção resultante das teclas seguradas ((0,0) = parar).
+local function sendFreeMoveDirection()
+    local dx, dy = 0, 0
+    for _, dir in pairs(heldKeys) do
+        local v = dirVectors[dir]
+        dx = dx + v[1]
+        dy = dy + v[2]
+    end
+    g_game.setFreeMoveDirection(math.max(-1, math.min(1, dx)), math.max(-1, math.min(1, dy)))
+end
+
 --- Stops the smart walking process.
 local function stopSmartWalk()
     smartWalkDirs = {}
     smartWalkDir = nil
+
+    -- Free Movement: perder o foco / sair do jogo solta todas as teclas e manda parar (evita o
+    -- personagem seguir correndo sozinho).
+    if next(heldKeys) ~= nil or g_game.isFreeMoveEnabled() then
+        heldKeys = {}
+        sendFreeMoveDirection()
+    end
 end
 
 --- Cancels the current walk event if active.
@@ -142,6 +168,11 @@ end
 
 --- Initiates a smart walk in the given direction.
 function smartWalk(dir)
+    -- Free Movement: o movimento é contínuo e dirigido pelas teclas seguradas (keyDown/keyUp); a
+    -- repetição de tecla não agenda passos.
+    if g_game.isFreeMoveEnabled() then
+        return
+    end
     addWalkEvent(dir)
 end
 
@@ -187,6 +218,8 @@ local function turn(dir, repeated)
 
     cancelWalkEvent()
 
+    local freeMove = g_game.isFreeMoveEnabled()
+
     local TURN_DELAY_REPEATED = 150
     local TURN_DELAY_DEFAULT = 50
 
@@ -194,7 +227,9 @@ local function turn(dir, repeated)
 
     if lastTurn + delay < g_clock.millis() then
         g_game.turn(dir)
-        changeWalkDir(dir)
+        if not freeMove then
+            changeWalkDir(dir) -- em modo livre virar não altera a direção de movimento
+        end
         lastTurn = g_clock.millis()
         player:lockWalk(g_settings.getNumber("walkTurnDelay"))
     end
@@ -272,6 +307,8 @@ function WalkController:onGameStart()
     })
 
     modules.game_interface.getRootPanel().onFocusChange = stopSmartWalk
+    -- (Free Movement: g_game.walk é ignorado em modo livre; o joystick só tem evento discreto por
+    -- direção, sem "soltar", então não dá para mapeá-lo ao movimento contínuo ainda.)
     modules.game_joystick.addOnJoystickMoveListener(function(dir) g_game.walk(dir) end)
 
     if not g_game.isOfficialTibia() then
@@ -292,11 +329,22 @@ function bindWalkKey(key, dir)
 
     g_keyboard.bindKeyDown(key, function()
         g_keyboard.setKeyDelay(key, 1)
+        if g_game.isFreeMoveEnabled() then
+            heldKeys[key] = dir
+            sendFreeMoveDirection()
+            return
+        end
         changeWalkDir(dir)
     end, gameRootPanel, true)
 
     g_keyboard.bindKeyUp(key, function()
         g_keyboard.setKeyDelay(key, 30)
+        -- tecla apertada em modo livre: solta pelo mesmo caminho, mesmo que o modo tenha mudado desde então
+        if heldKeys[key] ~= nil then
+            heldKeys[key] = nil
+            sendFreeMoveDirection()
+            return
+        end
         changeWalkDir(dir, true)
     end, gameRootPanel, true)
 

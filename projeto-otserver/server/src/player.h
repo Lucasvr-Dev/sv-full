@@ -770,6 +770,24 @@ class Player final : public Creature, public Cylinder
 				client->sendMoveCreature(creature, newPos, newStackPos, oldPos, oldStackPos, teleport);
 			}
 		}
+		// Free Movement (Fase 3). supportsFreeMove(): o cliente fez HELLO com versão compatível E o
+		// recurso está ligado em config.lua (desligar em runtime volta tudo ao legado).
+		bool supportsFreeMove() const;
+		void setFreeMoveHello(bool value) {
+			freeMoveHello = value;
+		}
+		// Fim/início de uma conexão: o HELLO vale só por conexão e a física do cliente anterior é solta.
+		void resetFreeMoveSession();
+		void sendFreeMoveConfig(const FreeMoveProto::Config& config) {
+			if (client) {
+				client->sendFreeMoveConfig(config);
+			}
+		}
+		void sendFreeMoveState(const FreeMoveProto::State& state) {
+			if (client) {
+				client->sendFreeMoveState(state);
+			}
+		}
 		void sendCreatureTurn(const Creature* creature) {
 			if (client && canSeeCreature(creature)) {
 				int32_t stackpos = creature->getTile()->getClientIndexOfCreature(this, creature);
@@ -1351,6 +1369,7 @@ class Player final : public Creature, public Cylinder
 		bool wasMounted = false;
 		bool ghostMode = false;
 		bool pzLocked = false;
+		bool freeMoveHello = false;
 		bool isConnecting = false;
 		bool addAttackSkillPoint = false;
 		bool inventoryAbilities[CONST_SLOT_LAST + 1] = {};
@@ -1397,6 +1416,7 @@ class Player final : public Creature, public Cylinder
 		friend class Actions;
 		friend class IOLoginData;
 		friend class ProtocolGame;
+		friend struct FreeMoveTestAccess; // só testes de rede do Free Movement
 };
 
 #endif

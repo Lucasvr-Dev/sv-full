@@ -1,6 +1,11 @@
+> **Estado (após a Fase 4):** este documento descreve o CONTRATO. Está integrado no servidor (Fase 3: `0xEA`/`0x4E`
+> em `ProtocolGame`, `freeMovement` em `config.lua`, padrão `false`) e no cliente (Fase 4: `Game`, `Creature`,
+> `walk.lua`), mas o cliente completo ainda NÃO foi compilado/executado nem visto na tela. Ver
+> `docs/free-movement/PROGRESS.md` e `NETWORK_PROTOCOL.md`. Neste repositório os diretórios são `server/` e `client/`.
+
 # Protocolo Free Movement (Fase 3)
 
-Fonte da verdade: `freemoveprotocol.h`, idêntico em `sev-c/src/` e `cli-c/src/client/`.
+Fonte da verdade: `freemoveprotocol.h`, idêntico em `server/src/` e `client/src/client/`.
 Todos os campos são **little-endian**. O servidor é autoritativo: o cliente envia só **direção**, nunca posição.
 
 ## Opcodes

@@ -7,6 +7,7 @@
 #include "chat.h"
 #include "combat.h"
 #include "configmanager.h"
+#include "physicssystem.h"
 #include "creatureevent.h"
 #include "events.h"
 #include "game.h"
@@ -3341,6 +3342,17 @@ void Player::onWalkComplete()
 void Player::stopWalk()
 {
 	cancelNextWalk = true;
+}
+
+void Player::resetFreeMoveSession()
+{
+	freeMoveHello = false;
+	g_physics.disable(getID());
+}
+
+bool Player::supportsFreeMove() const
+{
+	return freeMoveHello && PhysicsSystem::isFeatureEnabled();
 }
 
 void Player::setActionLock(uint32_t ms)

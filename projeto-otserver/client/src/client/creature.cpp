@@ -492,6 +492,8 @@ void Creature::walk(const Position& oldPos, const Position& newPos)
     if (oldPos == newPos)
         return;
 
+    terminateFreeMove(); // passo legado de verdade (não o 0x6D de uma criatura gerida pela física)
+
     // get walk direction
     m_lastStepDirection = oldPos.getDirectionFromPosition(newPos);
     m_lastStepFromPosition = oldPos;
@@ -519,6 +521,8 @@ void Creature::walk(const Position& oldPos, const Position& newPos)
 
 void Creature::stopWalk()
 {
+    terminateFreeMove(); // teleporte / sumiço / morte: solta o modo de posição livre e zera o offset
+
     if (!m_walking)
         return;
 
@@ -609,7 +613,13 @@ void Creature::onAppear()
     } // walk
     else if (m_oldPosition != m_position && m_oldPosition.isInRange(m_position, 1, 1) && m_allowAppearWalk) {
         m_allowAppearWalk = false;
-        walk(m_oldPosition, m_position);
+        if (isFreeManaged()) {
+            // O servidor move criaturas em modo físico atravessando tiles (0x6D) e informa a posição
+            // exata por STATE (0x4E). Sem animação de passo: só reposiciona o offset no novo tile.
+            updateFreeMove();
+        } else {
+            walk(m_oldPosition, m_position);
+        }
         callLuaField("onWalk", m_oldPosition, m_position);
     } // teleport
     else if (m_oldPosition != m_position) {
@@ -822,6 +832,128 @@ void Creature::terminateWalk()
         self->m_walkAnimationPhase = 0;
         self->m_walkFinishAnimEvent = nullptr;
     }, g_game.getServerBeat());
+}
+
+// ---- Free Movement ----------------------------------------------------------------------------
+// O STATE traz tile + offset dentro do tile em 1/8 px (mesmo mundo de coordenadas do servidor). O
+// RenderSmoother extrapola pela velocidade e absorve correções sem saltos; aqui isso vira m_walkOffset
+// (deslocamento do centro em relação ao centro do tile lógico atual), que o resto do engine já sabe
+// desenhar (updateWalkingTile, câmera, Tile::draw).
+
+bool Creature::isFreeManaged() const
+{
+    if (m_freeMoving)
+        return true;
+    if (isLocalPlayer() && g_game.isFreeMoveEnabled())
+        return true;
+    // Criaturas remotas: "geridas" enquanto chegam STATEs (parado fora do centro reenvia a cada 1 s).
+    constexpr int64_t FREE_MANAGED_WINDOW_MS = 1500;
+    return m_freeRender.hasState() && g_clock.millis() - m_freeLastStateAt < FREE_MANAGED_WINDOW_MS;
+}
+
+void Creature::onFreeMoveState(const FreeMoveProto::State& state)
+{
+    const Position pos = getPosition();
+    if (!pos.isValid() || pos.z != state.z)
+        return; // andar muda por pacotes legados; o STATE só vale dentro do mesmo andar
+
+    // Um passo legado (0x6D chegou antes deste STATE no mesmo pacote) é substituído pela física.
+    if (m_walking)
+        terminateWalk();
+
+    const FreeMove::Vec2 world = FreeMove::worldPxFromState(state);
+    const int64_t now = g_clock.millis();
+
+    m_freeRender.onState(world.x, world.y, state.velX, state.velY, state.flags, now);
+    m_freeLastStateAt = now;
+    m_freeMoving = true;
+
+    if (const int dir = FreeMove::directionFromVelocity(state.velX, state.velY); dir >= 0) {
+        m_lastStepDirection = static_cast<Otc::Direction>(dir);
+        setDirection(m_lastStepDirection);
+    }
+
+    updateFreeMove();
+}
+
+void Creature::updateFreeMove()
+{
+    if (m_freeUpdateEvent) {
+        m_freeUpdateEvent->cancel();
+        m_freeUpdateEvent = nullptr;
+    }
+
+    if (!m_freeMoving)
+        return;
+
+    const Position pos = getPosition();
+    if (!pos.isValid()) {
+        terminateFreeMove();
+        return;
+    }
+
+    const int64_t now = g_clock.millis();
+    const FreeMove::PixelOffset offset = FreeMove::centerOffsetPx(m_freeRender.position(now), pos.x, pos.y, g_gameConfig.getSpriteSize());
+
+    const Point oldOffset = m_walkOffset;
+    m_walkOffset = Point(offset.x, offset.y);
+
+    // Mais de 2 tiles de distância entre o tile lógico (0x6D) e o render (STATE) é dessincronia
+    // (ex.: tile mudou por outro caminho): em vez de desenhar longe do lugar, solta o modo livre.
+    const int limit = g_gameConfig.getSpriteSize() * 2;
+    if (std::abs(m_walkOffset.x) > limit || std::abs(m_walkOffset.y) > limit) {
+        terminateFreeMove();
+        return;
+    }
+
+    if (m_freeRender.isMoving())
+        updateWalkAnimation();
+    else
+        m_walkAnimationPhase = 0;
+
+    updateWalkingTile();
+
+    if (isCameraFollowing() && oldOffset != m_walkOffset)
+        g_map.notificateCameraMove(m_walkOffset);
+
+    if (m_freeRender.isAnimating(now)) {
+        auto action = [self = static_self_cast<Creature>()] {
+            self->m_freeUpdateEvent = nullptr;
+            self->updateFreeMove();
+        };
+        m_freeUpdateEvent = isCameraFollowing() ? g_dispatcher.addEvent(action) : g_dispatcher.scheduleEvent(action, DrawPool::FPS60);
+    } else if (m_walkOffset == Point()) {
+        // parou exatamente no centro do tile: volta ao desenho normal, mas segue "gerida"
+        terminateFreeMove(true);
+    }
+    // parado fora do centro: mantém m_freeMoving (desenho pelo caminho de posição livre) sem agendar
+    // atualização; o próximo STATE/0x6D reposiciona.
+}
+
+void Creature::terminateFreeMove(const bool keepState)
+{
+    if (m_freeUpdateEvent) {
+        m_freeUpdateEvent->cancel();
+        m_freeUpdateEvent = nullptr;
+    }
+
+    if (!keepState)
+        m_freeRender.reset();
+
+    if (!m_freeMoving)
+        return;
+
+    if (m_walkingTile) {
+        m_walkingTile->removeWalkingCreature(static_self_cast<Creature>());
+        m_walkingTile = nullptr;
+    }
+
+    m_freeMoving = false;
+    m_walkOffset = {};
+    m_walkAnimationPhase = 0;
+
+    if (isCameraFollowing())
+        g_map.notificateCameraMove(m_walkOffset);
 }
 
 void Creature::setHealthPercent(const uint8_t healthPercent)

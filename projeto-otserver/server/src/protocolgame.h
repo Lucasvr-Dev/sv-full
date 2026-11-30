@@ -8,6 +8,7 @@
 #include "chat.h"
 #include "creature.h"
 #include "tasks.h"
+#include "freemoveprotocol.h"
 
 class NetworkMessage;
 class Player;
@@ -169,6 +170,11 @@ class ProtocolGame final : public Protocol
 		void sendPing();
 		void sendPingBack();
 		void sendCreatureTurn(const Creature* creature, uint32_t stackPos);
+
+		// Free Movement (Fase 3): ver freemoveprotocol.h e docs/free-movement/NETWORK_PROTOCOL.md
+		void parseFreeMove(NetworkMessage& msg);
+		void sendFreeMoveConfig(const FreeMoveProto::Config& config);
+		void sendFreeMoveState(const FreeMoveProto::State& state);
 		void sendCreatureSay(const Creature* creature, SpeakClasses type, const std::string& text, const Position* pos = nullptr);
 
 		void sendQuestLog();
@@ -292,6 +298,7 @@ class ProtocolGame final : public Protocol
 		void parseExtendedOpcode(NetworkMessage& msg);
 
 		friend class Player;
+		friend struct FreeMoveTestAccess; // só testes: injeta pacotes e lê o buffer de saída
 
 		// Helpers so we don't need to bind every time
 		template <typename Callable, typename... Args>

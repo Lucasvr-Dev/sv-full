@@ -1,7 +1,7 @@
 // Free Movement - Fase 3: contrato do protocolo de rede.
 //
-// IDÊNTICO no servidor (sev-c/src/freemoveprotocol.h) e no cliente
-// (cli-c/src/client/freemoveprotocol.h). Sem dependências dos projetos: a
+// IDÊNTICO no servidor (server/src/freemoveprotocol.h) e no cliente
+// (client/src/client/freemoveprotocol.h). Sem dependências dos projetos: a
 // (de)serialização é feita por templates sobre adaptadores mínimos.
 //
 // Um opcode por direção, com sub-tipo no segundo byte:
