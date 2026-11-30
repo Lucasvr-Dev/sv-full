@@ -173,3 +173,6 @@ ownerName = ""
 ownerEmail = ""
 url = "https://otland.net/"
 location = "Sweden"
+
+-- Free Movement (movimentacao fisica continua). MUDE PARA true PARA TESTAR (os testes automatizados assumem false).
+freeMovement = false

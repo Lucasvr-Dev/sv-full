@@ -693,6 +693,7 @@ void Game::processFreeMoveConfig(const FreeMoveProto::Config& config)
     if (m_freeMoveEnabled)
         return; // CONFIG repetido
 
+    g_logger.info("Free Movement: CONFIG compativel recebido; modo fisico ATIVADO.");
     m_freeMoveEnabled = true;
     m_freeMoveInput.reset();
     // Reenvia mudanças represadas pelo limite de taxa e mantém o keepalive (o servidor para quem
