@@ -927,6 +927,11 @@ class Player final : public Creature, public Cylinder
 				client->sendCancelWalk();
 			}
 		}
+		void sendWalkWait(uint16_t millis) const {
+			if (client) {
+				client->sendWalkWait(millis);
+			}
+		}
 		void sendChangeSpeed(const Creature* creature, uint32_t newSpeed) const {
 			if (client) {
 				client->sendChangeSpeed(creature, newSpeed);

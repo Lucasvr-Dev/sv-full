@@ -3353,6 +3353,12 @@ void Player::setActionLock(uint32_t ms)
 	setNextWalkTask(nullptr);
 	setNextWalkActionTask(nullptr);
 	sendCancelWalk();
+
+	// sincroniza o bloqueio de movimentação com o cliente
+	// o cliente precisa bloquear a movimentação pelo mesmo período
+	// para evitar flickering entre o estado local e o do servidor
+	// limita a 65535ms (65.5 segundos) devido à restrição do protocolo
+	sendWalkWait(static_cast<uint16_t>(std::min<uint32_t>(ms, 65535)));
 }
 
 void Player::clearActionLock()

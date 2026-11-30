@@ -175,6 +175,7 @@ class ProtocolGame final : public Protocol
 		void sendQuestLine(const Quest* quest);
 
 		void sendCancelWalk();
+		void sendWalkWait(uint16_t millis);
 		void sendChangeSpeed(const Creature* creature, uint32_t speed);
 		void sendCancelTarget();
 		void sendCreatureOutfit(const Creature* creature, const Outfit_t& outfit);
