@@ -1853,9 +1853,15 @@ void Game::playerEquipItem(uint32_t playerId, uint16_t spriteId)
 void Game::playerFreeMoveHello(uint32_t playerId, uint8_t version)
 {
 	Player* player = getPlayerByID(playerId);
-	if (!player || !PhysicsSystem::isFeatureEnabled()) {
+	if (!player) {
 		return;
 	}
+	if (!PhysicsSystem::isFeatureEnabled()) {
+		std::cout << "> Free Movement: HELLO de " << player->getName() << " ignorado (freeMovement = false no config.lua)." << std::endl;
+		return;
+	}
+	std::cout << "> Free Movement: HELLO de " << player->getName() << " (versao " << static_cast<int>(version)
+	          << ", servidor " << static_cast<int>(FreeMoveProto::CONTRACT_VERSION) << ")." << std::endl;
 
 	// Sempre responde com a configuração do servidor: o cliente compara config.version e só entra
 	// no modo físico se for compatível. O servidor só ativa o modo se a versão do cliente bater.

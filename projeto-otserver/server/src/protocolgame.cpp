@@ -2879,8 +2879,10 @@ void ProtocolGame::sendChangeSpeed(const Creature *creature, uint32_t speed)
 
 void ProtocolGame::sendCancelWalk()
 {
-	// Cancel walk packet is sent by the player's client connection
-	// The direction is obtained from the player object
+	NetworkMessage msg;
+	msg.addByte(0xB5);
+	msg.addByte(player->getDirection());
+	writeToOutputBuffer(msg);
 }
 
 void ProtocolGame::sendWalkWait(uint16_t millis)
